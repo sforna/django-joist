@@ -1,5 +1,5 @@
 {
- "_comment": "Seeded (94) fuzz names with what Mermaid 11.17 does with each: true when it records the name verbatim. Regenerating is only needed on a Mermaid upgrade, and tests/js/mermaid-identifiers.test.js fails if any verdict is stale.",
+ "_comment": "Seeded (94) fuzz names with what Mermaid 12.4 does with each: true when it records the name verbatim. Regenerating is only needed on a Mermaid upgrade, and tests/js/mermaid-identifiers.test.js fails if any verdict is stale.",
  "columns": [
   true,
   false,
