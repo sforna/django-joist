@@ -187,3 +187,38 @@ test.describe('Cmd-K and Ctrl-K jump to the Focus picker', () => {
     await expect(page.locator('#joist-search')).toHaveValue('k');
   });
 });
+
+// The legend and theme buttons used text glyphs (▤ ◐ ☀ ☾) that no bundled font
+// carries, so each browser drew them from its own fallback font. They are SVG
+// now, one per theme state, shown by name.
+test.describe('the legend and theme buttons draw SVG icons', () => {
+  const shown = (page) => page.locator('#joist-theme-btn svg[data-icon]:visible');
+
+  test('the theme button shows one icon per state as it cycles', async ({ page }) => {
+    await page.evaluate(() => localStorage.removeItem('joist-theme'));
+    await page.reload();
+    const button = page.locator('#joist-theme-btn');
+    for (const state of ['auto', 'light', 'dark', 'auto']) {
+      await expect(shown(page)).toHaveCount(1);
+      await expect(shown(page)).toHaveAttribute('data-icon', `theme-${state}`);
+      await expect(button).toHaveAttribute('title', `Theme: ${state}`);
+      await button.click();
+    }
+  });
+
+  test('no button draws a text glyph, and the title names each one', async ({ page }) => {
+    for (const id of ['#joist-legend-btn', '#joist-theme-btn']) {
+      await expect(page.locator(id)).toHaveText('');
+      await expect(page.locator(`${id} svg`).first()).toBeVisible();
+    }
+    // With the glyph gone the accessible name comes from the title, not from ▤.
+    await expect(page.getByRole('button', { name: 'Legend' })).toBeVisible();
+  });
+
+  test('a theme saved before reload shows its own icon', async ({ page }) => {
+    await page.evaluate(() => localStorage.setItem('joist-theme', 'dark'));
+    await page.reload();
+    await expect(shown(page)).toHaveCount(1);
+    await expect(shown(page)).toHaveAttribute('data-icon', 'theme-dark');
+  });
+});

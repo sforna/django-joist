@@ -120,6 +120,23 @@ def test_list_tables_summarises_each_table(snapshot):
     )
 
 
+def test_list_tables_counts_one_column_and_one_fk_in_the_singular(monkeypatch):
+    class Builder:
+        def to_array(self):
+            return [
+                {"name": "a", "columns": [{"name": "id"}], "primary_key": ["id"], "foreign_keys": [{}]},
+                {"name": "b", "columns": [], "primary_key": [], "foreign_keys": []},
+                {"name": "c", "columns": [{}, {}], "primary_key": [], "foreign_keys": [{}, {}]},
+            ]
+
+    monkeypatch.setattr(mcp, "_builder", lambda connection: Builder())
+    assert _text(_call("list_tables")).splitlines() == [
+        "a: 1 column, has PK, 1 FK",
+        "b: 0 columns, no PK, 0 FKs",
+        "c: 2 columns, no PK, 2 FKs",
+    ]
+
+
 def test_list_tables_says_no_tables_when_everything_is_excluded(snapshot, settings_overrides):
     settings_overrides("excluded_tables", [t["name"] for t in snapshot["tables"]])
     assert _text(_call("list_tables")) == "No tables."

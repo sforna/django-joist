@@ -233,6 +233,7 @@ body {
 .joist-util:hover { border-color: var(--bp-ink); }
 .joist-util[aria-expanded="true"] { background: var(--bp-ink); color: var(--bp-panel); border-color: var(--bp-ink); }
 .joist-util--more { display: none; } /* only on phone */
+.joist-util svg[hidden] { display: none; } /* the theme button holds one icon per state */
 
 /* zoom control, floated over the canvas (bottom-right) */
 .joist-zoom {

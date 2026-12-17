@@ -136,7 +136,8 @@ def list_tables(arguments: dict[str, Any]) -> str:
         has_pk = "has PK" if table.get("primary_key") else "no PK"
         fks = len(table.get("foreign_keys") or [])
         lines.append(
-            f"{table['name']}: {columns} columns, {has_pk}, {fks} FK" + ("" if fks == 1 else "s")
+            f"{table['name']}: {columns} column{'' if columns == 1 else 's'}, "
+            f"{has_pk}, {fks} FK{'' if fks == 1 else 's'}"
         )
     return "\n".join(lines)
 

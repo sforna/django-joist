@@ -48,6 +48,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The theme and legend buttons look the same in every browser. Their icons
+  were text characters no Joist font carries (`▤`, `◐`, `☀`, `☾`), so each
+  browser drew them from its own fallback font: in Firefox the half circle was
+  smaller, the sun a thin asterisk and the moon filled. They are now SVG at the
+  same size and stroke as the other toolbar icons, and a screen reader names
+  the buttons from their title rather than reading out the character. If your
+  project overrides the `joist/index.html` template, copy the new buttons.
+- The MCP `list_tables` tool writes "1 column" for a one-column table, not
+  "1 columns", as it already did for foreign keys.
 - An index with an expression is no longer shown as a plain index on its
   columns, or left out. Django's introspection drops the expression part, so an
   index on `(tenant_id, Lower("email"))` appeared everywhere as an index on
