@@ -71,7 +71,10 @@ def test_a_string_default_exports_as_one_dbml_string():
     # Whatever spelling the lane's catalog uses (above), the DBML export writes
     # the value once: not 'n/a' quoted a second time, and no PostgreSQL cast.
     dbml = django_joist.snapshot().fresh().only(["testapp_compositepk"]).without_annotations().to_dbml()
-    assert "  note varchar(50) [not null, default: 'n/a']\n" in dbml
+    # The type is each lane's own spelling (quoted on PostgreSQL), so only the
+    # column and its settings are pinned.
+    note = next(line for line in dbml.splitlines() if line.startswith("  note "))
+    assert note.endswith(" [not null, default: 'n/a']"), note
 
 
 def test_a_model_default_is_not_a_database_default():
