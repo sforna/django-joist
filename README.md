@@ -155,6 +155,7 @@ python manage.py joist_open                 # print/open the dashboard URL
 python manage.py joist_rebuild              # rebuild the cached snapshot (CI)
 python manage.py joist_diff                 # what changed since the last migration
 python manage.py joist_doctor               # structure review; exits non-zero on findings
+python manage.py joist_check                # the same command, under the name CI steps reach for
 python manage.py joist_export               # DBML to stdout by default
 python manage.py joist_export --format=json --output=docs/schema.json
 python manage.py joist_export --format=dbml --output=docs/schema.dbml --check  # CI drift check

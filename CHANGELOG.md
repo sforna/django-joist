@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `manage.py joist_check`, an alias for `joist_doctor`, with the same options,
+  output and exit codes.
 - Cmd-K (Ctrl-K on Windows and Linux) jumps to the Focus picker from anywhere
   on the dashboard, the Filter field included, with its list of tables open
   and ready to type into. At 1024px and below, where the picker is folded

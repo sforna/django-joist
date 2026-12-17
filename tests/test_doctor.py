@@ -715,3 +715,33 @@ def test_argv_clean_run_exits_zero(command):
     cmd = command({"connection": "default", "tables": [table("ok")]})
     cmd.run_from_argv(["manage.py", "joist_doctor"])  # no SystemExit: a clean run is 0
     assert "no findings" in cmd.stdout.getvalue()
+
+
+# -- joist_check: the alias ----------------------------------------------------
+def test_joist_check_is_discovered_as_the_doctor_command():
+    from django.core.management import get_commands, load_command_class
+
+    from django_joist.management.commands.joist_doctor import Command as Doctor
+
+    assert get_commands()["joist_check"] == "django_joist"
+    alias = load_command_class("django_joist", "joist_check")
+    assert isinstance(alias, Doctor)
+    assert alias.help.startswith("Alias for joist_doctor.")
+
+
+@pytest.mark.django_db(databases=["default", "secondary"])
+@pytest.mark.parametrize("name", ["joist_doctor", "joist_check"])
+def test_joist_check_parses_and_exits_as_the_doctor_does(monkeypatch, name):
+    # Loaded by name, as manage.py does, then run through the real argv path.
+    from django.core.management import load_command_class
+    from django.core.management.base import OutputWrapper
+
+    snapshot = {"connection": "default", "tables": [table("logs", pk=[]), table("ok")]}
+    monkeypatch.setattr("django_joist.cache.schema_cache", lambda: FakeCache(snapshot, None))
+    out = io.StringIO()
+    cmd = load_command_class("django_joist", name)
+    cmd.stdout, cmd.stderr = OutputWrapper(out), OutputWrapper(io.StringIO())
+    with pytest.raises(SystemExit) as exc:
+        cmd.run_from_argv(["manage.py", name, "--format", "json", "--fail-on", "error"])
+    assert exc.value.code == 1
+    assert [f["code"] for f in json.loads(out.getvalue())["findings"]] == ["JOIST-INT-001"]
