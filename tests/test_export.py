@@ -166,6 +166,45 @@ def test_dbml_sql_literal_default_only_touches_dbml():
     assert "'draft'::character varying" in SchemaExporter().generate("json", [copy.deepcopy(t)])
 
 
+def test_dbml_quotes_names_it_cannot_read_bare_everywhere():
+    users = table(
+        "t94 users",
+        [col("id", "int"), col("full name", "int"), col("città", "int"), col("a$b", "int")],
+        pk=("id", "full name"),
+        indexes=[idx("u", ["a$b"], unique=True)],
+    )
+    orders = table(
+        "sort direction LR",
+        [col("id", "bigint"), col("user id", "int")],
+        fks=[fk("f", ["user id"], "t94 users", ["id"])],
+    )
+    out = SchemaExporter().generate("dbml", [users, orders])
+    assert 'Table "t94 users" {\n' in out
+    assert '  "full name" int [not null]\n' in out
+    assert '  "città" int [not null]\n' in out
+    assert '  "a$b" int [not null]\n' in out
+    assert '    (id, "full name") [pk]\n' in out
+    assert '    "a$b" [unique]\n' in out
+    assert 'Table "sort direction LR" {\n' in out
+    assert 'Ref: "sort direction LR"."user id" > "t94 users".id' in out
+
+
+def test_dbml_leaves_bare_names_alone_a_leading_digit_included():
+    t = table("429_logs", [col("id", "bigint"), col("429_error_date", "date")])
+    out = SchemaExporter().generate("dbml", [t])
+    assert "Table 429_logs {\n" in out
+    assert "  429_error_date date [not null]\n" in out
+    assert '"429' not in out
+
+
+def test_dbml_writes_a_quote_or_line_break_in_a_name_as_underscore():
+    # DBML has no escape for either inside a quoted name.
+    t = table('50% "off"', [col("id", "bigint"), col("two\nlines", "int")])
+    out = SchemaExporter().generate("dbml", [t])
+    assert 'Table "50% _off_" {\n' in out
+    assert '  "two_lines" int [not null]\n' in out
+
+
 def test_dbml_notes_render_as_project_block():
     out = SchemaExporter().generate("dbml", [copy.deepcopy(AUTHOR)], ["UTC everywhere."])
     assert out.startswith("Project joist {\n  Note: '''\n    UTC everywhere.\n  '''\n}\n\n")

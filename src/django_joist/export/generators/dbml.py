@@ -18,6 +18,9 @@ _SQL_EXPR = re.compile(r"^current_timestamp", re.IGNORECASE)
 # quotes doubled inside, on PostgreSQL followed by a cast ('draft'::character varying).
 _SQL_LITERAL = re.compile(r"'((?:[^']|'')*)'(?:::[a-z_][\w .\"\[\]]*)?", re.IGNORECASE | re.DOTALL)
 _NEEDS_QUOTES = re.compile(r"[\s,\"']")
+# A name DBML reads bare: ASCII letters, digits and _ (a leading digit is fine).
+_BARE_NAME = re.compile(r"[A-Za-z0-9_]+")
+_UNQUOTABLE = re.compile(r"[\"\r\n]")
 
 
 class DbmlGenerator:
@@ -37,7 +40,7 @@ class DbmlGenerator:
         return f"Project joist {{\n  Note: '''\n{body}\n  '''\n}}"
 
     def _table_block(self, table: dict[str, Any]) -> str:
-        lines = [f"Table {table['name']} {{"]
+        lines = [f"Table {self._name(table['name'])} {{"]
         for column in table.get("columns") or []:
             lines.append(self._column_line(table, column))
 
@@ -45,13 +48,9 @@ class DbmlGenerator:
         pk = table.get("primary_key") or []
         # A composite PK is expressed in the indexes block, not on a column.
         if len(pk) > 1:
-            idx.append(f"    ({', '.join(pk)}) [pk]")
+            idx.append(f"    {self._column_list(pk)} [pk]")
         for index in table.get("indexes") or []:
-            cols = (
-                f"({', '.join(index['columns'])})"
-                if len(index["columns"]) > 1
-                else index["columns"][0]
-            )
+            cols = self._column_list(index["columns"])
             idx.append(f"    {cols}" + (" [unique]" if index.get("unique") else ""))
         if idx:
             lines += ["", "  indexes {", *idx, "  }"]
@@ -78,7 +77,22 @@ class DbmlGenerator:
             parts.append(f"note: {self._note_token(column['annotation'])}")
 
         settings = f" [{', '.join(parts)}]" if parts else ""
-        return f"  {column['name']} {self._type_token(column['type'])}{settings}"
+        return f"  {self._name(column['name'])} {self._type_token(column['type'])}{settings}"
+
+    @staticmethod
+    def _name(name: str) -> str:
+        """A table or column name as DBML reads it: bare when it is ASCII letters,
+        digits and ``_``, double-quoted otherwise. DBML has no escape inside a
+        quoted name, for a double quote or a line break, so those become ``_``."""
+        if _BARE_NAME.fullmatch(name):
+            return name
+        return '"' + _UNQUOTABLE.sub("_", name) + '"'
+
+    @classmethod
+    def _column_list(cls, columns: list[str]) -> str:
+        """One name, or several in parentheses, as indexes and Ref lines write it."""
+        names = [cls._name(c) for c in columns]
+        return f"({', '.join(names)})" if len(names) > 1 else names[0]
 
     @staticmethod
     def _note_token(note: str) -> str:
@@ -110,23 +124,15 @@ class DbmlGenerator:
             return f"`{s}`"  # SQL expression
         return "'" + s.replace("'", "\\'") + "'"  # string literal
 
-    @staticmethod
-    def _ref_lines(tables: list[dict[str, Any]]) -> list[str]:
+    @classmethod
+    def _ref_lines(cls, tables: list[dict[str, Any]]) -> list[str]:
         present = {t["name"] for t in tables}
         refs: list[str] = []
         for table in tables:
             for fk in table.get("foreign_keys") or []:
                 if fk["references_table"] not in present:
                     continue
-                src = (
-                    f"({', '.join(fk['columns'])})"
-                    if len(fk["columns"]) > 1
-                    else fk["columns"][0]
-                )
-                tgt = (
-                    f"({', '.join(fk['references_columns'])})"
-                    if len(fk["references_columns"]) > 1
-                    else fk["references_columns"][0]
-                )
-                refs.append(f"Ref: {table['name']}.{src} > {fk['references_table']}.{tgt}")
+                src = f"{cls._name(table['name'])}.{cls._column_list(fk['columns'])}"
+                tgt = f"{cls._name(fk['references_table'])}.{cls._column_list(fk['references_columns'])}"
+                refs.append(f"Ref: {src} > {tgt}")
         return refs

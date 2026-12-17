@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The DBML export opens in dbdiagram.io whatever the table and column names
+  are. Every name was written bare, so a name with a space, a `$`, a `%`, or
+  an accented or non-Latin letter made the file invalid DBML, and the MCP
+  `get_schema` tool, which defaults to DBML, served the same file. Such names
+  are now double-quoted in the table, its columns, its indexes and its `Ref:`
+  lines. DBML cannot hold a double quote or a line break inside a name, so
+  those become `_`. Names that were already valid, a leading digit included,
+  export exactly as before.
 - The DBML export writes a string default as one DBML string on SQLite and
   PostgreSQL. Those databases report it as an SQL literal (`'draft'`, or
   `'draft'::character varying` on PostgreSQL), and the export quoted it
