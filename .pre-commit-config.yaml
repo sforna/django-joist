@@ -4,9 +4,9 @@
 # test settings module, which is not worth rebuilding in an isolated hook env.
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.16.9
+    rev: v0.17.8
     hooks:
-      - id: ruff
+      - id: ruff-check
         args: [--fix]
 
   - repo: local
