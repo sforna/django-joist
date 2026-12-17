@@ -10,6 +10,8 @@ Invariants owned here:
 * ``excluded_tables`` (global + per-connection) are filtered out of the cached
   snapshot at serve time, before the diff and the doctor run, so an excluded
   table cannot surface through either of them.
+* ``excluded`` is ``{"count": n}``: how many tables the exclusions removed,
+  never which ones, so a caller can say the view is partial.
 * ``diff`` is null or an object; ``diff_unavailable`` is set beside it only
   when the baseline could not be read (never for "no baseline yet").
 * ``cache_unavailable`` is set only when the snapshot had to be built live.
@@ -45,7 +47,13 @@ def dashboard_payload(alias: str | None = None) -> dict[str, Any]:
     # store and the caller can say why.
     cache_unavailable = cache.last_error is not None
 
-    snapshot["tables"] = without_excluded_tables(snapshot.get("tables", []), alias)
+    every_table = snapshot.get("tables", [])
+    snapshot["tables"] = without_excluded_tables(every_table, alias)
+    # How many tables the exclusions removed, never which ones. A diagram that
+    # presents itself as the whole schema when it is not turns a configured
+    # exclusion into a bug report about schema reading; a count is enough for
+    # the footer to say the view is partial.
+    snapshot["excluded"] = {"count": len(every_table) - len(snapshot["tables"])}
     diff_result, baseline_unavailable = _diff_for(alias, snapshot)
     snapshot["diff"] = diff_result
     snapshot["doctor"] = _doctor_for(alias, snapshot)

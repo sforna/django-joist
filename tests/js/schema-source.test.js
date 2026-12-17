@@ -27,6 +27,7 @@ test('reads every field of a full envelope', () => {
     generated_at: '2026-11-09T10:00:00+00:00',
     diff: { tables_added: [{ name: 'orders' }] },
     doctor: { summary: { total: 1 } },
+    excluded: { count: 3 },
     cache_unavailable: true,
     diff_unavailable: true,
   }), {
@@ -35,6 +36,7 @@ test('reads every field of a full envelope', () => {
     generatedAt: '2026-11-09T10:00:00+00:00',
     diff: { tables_added: [{ name: 'orders' }] },
     doctor: { summary: { total: 1 } },
+    excludedCount: 3,
     cacheUnavailable: true,
     diffUnavailable: true,
   });
@@ -47,6 +49,7 @@ test('a bare or malformed envelope degrades to an empty, working state', () => {
     generatedAt: null,
     diff: null,
     doctor: null,
+    excludedCount: 0,
     cacheUnavailable: false,
     diffUnavailable: false,
   };
@@ -54,6 +57,16 @@ test('a bare or malformed envelope degrades to an empty, working state', () => {
   for (const junk of [null, undefined, 'tables', 42, [], { tables: 'nope' }]) {
     assert.deepEqual(readPayload(junk), empty, `for ${JSON.stringify(junk)}`);
   }
+});
+
+test('the excluded count is read only as a non-negative whole number', () => {
+  // A payload from an older Joist has no count; a hand-built one may carry
+  // anything. Neither may make the footer claim tables it never saw.
+  for (const excluded of [undefined, null, 5, '5', [], { count: '5' }, { count: -1 }, { count: 1.5 }, { count: NaN }]) {
+    assert.equal(readPayload({ tables: [], excluded }).excludedCount, 0, `for ${JSON.stringify(excluded)}`);
+  }
+  assert.equal(readPayload({ tables: [], excluded: { count: 0 } }).excludedCount, 0);
+  assert.equal(readPayload({ tables: [], excluded: { count: 8 } }).excludedCount, 8);
 });
 
 test('the unavailability flags must be strictly true', () => {

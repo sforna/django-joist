@@ -119,13 +119,29 @@ def test_show_renders_column_and_foreign_key_counts():
     ]
 
 
-def test_show_footer_counts_the_visible_scope():
+def test_show_footer_counts_the_visible_scope_against_the_known_one():
     _, out, _ = _run("joist_show")
-    assert f"{len(_visible())} tables on [default]." in out
-    # The snapshot holds more than that: the count is the served scope, not the
-    # cached one. The reference prints "9 of 15 tables" here; the count that
-    # explains the visible subset is still missing (see TRUSS-LACKS.md).
-    assert len(schema_cache().get("default")["tables"]) > len(_visible())
+    known = len(schema_cache().get("default")["tables"])
+    # django_migrations and the rest of the default exclusions are known but not
+    # shown: the footer says so, as the dashboard's does, without naming them.
+    assert known > len(_visible())
+    assert f"{len(_visible())} of {known} tables on [default]." in out
+
+
+def test_show_footer_is_a_plain_count_when_nothing_is_excluded(settings_overrides):
+    settings_overrides("excluded_tables", [])
+    _, out, _ = _run("joist_show")
+    known = len(schema_cache().get("default")["tables"])
+    assert f"{known} tables on [default]." in out
+    assert " of " not in out.splitlines()[-2]
+
+
+@pytest.mark.parametrize(
+    ("shown", "known", "label"),
+    [(1, 1, "1 table"), (9, 9, "9 tables"), (9, 15, "9 of 15 tables"), (0, 1, "0 of 1 table"), (5, 3, "5 tables")],
+)
+def test_show_scope_wording_matches_the_dashboard_footer(shown, known, label):
+    assert _module("joist_show")._scope(shown, known) == label
 
 
 def test_show_points_at_the_diagram():
@@ -168,12 +184,27 @@ def test_show_honours_per_alias_exclusions(settings_overrides):
     assert "testapp_author" in _rows(out)
 
 
-def test_show_reports_a_fully_excluded_schema_as_empty(settings_overrides):
+def test_show_tells_a_fully_excluded_schema_from_an_empty_one(settings_overrides):
     every = [t["name"] for t in schema_cache().get("default")["tables"]]
     settings_overrides("excluded_tables", every)
     code, out, _ = _run("joist_show")
     assert code == 0
-    assert "No tables found" in out
+    assert "Every table on database [default] is excluded by config." in out
+    assert "No tables found" not in out
+
+
+def test_show_reports_an_empty_database_as_empty(monkeypatch):
+    class Empty:
+        last_error = None
+
+        def get(self, alias=None):
+            return {"connection": "default", "tables": []}
+
+    monkeypatch.setattr(_module("joist_show"), "schema_cache", lambda: Empty())
+    code, out, _ = _run("joist_show")
+    assert code == 0
+    assert "No tables found for database [default]." in out
+    assert "excluded" not in out
 
 
 def test_show_warns_but_succeeds_when_the_cache_store_is_unavailable(settings_overrides):

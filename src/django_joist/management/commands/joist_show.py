@@ -31,10 +31,21 @@ class Command(JoistCommand):
             self.stdout.write(
                 self.style.WARNING(f"Cache unavailable ({cache.last_error}); snapshot built live.")
             )
-        tables = without_excluded_tables(snapshot.get("tables", []), snapshot["connection"])
+        connection = snapshot["connection"]
+        known = snapshot.get("tables", [])
+        tables = without_excluded_tables(known, connection)
 
         if not tables:
-            self.stdout.write(self.style.WARNING(f"No tables found for database [{snapshot['connection']}]."))
+            # Two different answers: an empty database, and one whose every
+            # table the exclusions removed. The second is a configuration
+            # question, not a schema one.
+            self.stdout.write(
+                self.style.WARNING(
+                    f"No tables found for database [{connection}]."
+                    if not known
+                    else f"Every table on database [{connection}] is excluded by config."
+                )
+            )
             return 0
 
         rows = [
@@ -57,8 +68,14 @@ class Command(JoistCommand):
         self.stdout.write(line)
 
         fallback = " (SQLite fallback)" if snapshot.get("fallback") else ""
-        self.stdout.write(
-            self.style.SUCCESS(f"{len(tables)} tables on [{snapshot['connection']}]{fallback}.")
-        )
+        self.stdout.write(self.style.SUCCESS(f"{_scope(len(tables), len(known))} on [{connection}]{fallback}."))
         self.stdout.write("See the diagram with manage.py joist_open.")
         return 0
+
+
+def _scope(shown: int, known: int) -> str:
+    """"9 tables", or "9 of 15 tables" when the exclusions removed some: the
+    dashboard footer's wording, so the two say the same about one database."""
+    if shown >= known:
+        return f"{shown} {'table' if shown == 1 else 'tables'}"
+    return f"{shown} of {known} {'table' if known == 1 else 'tables'}"

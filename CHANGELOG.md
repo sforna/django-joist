@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The dashboard footer says how much of the schema is on screen. It reads
+  "9 of 15 tables" when `excluded_tables` removed some, and it follows the
+  filter and the focus, so a filtered diagram reads "2 of 9 tables" instead of
+  repeating the full count. The schema endpoint and `django_joist.payload()`
+  carry a new `excluded` field, `{"count": n}`: how many tables the exclusions
+  removed, never which. A payload without it, from an older Joist or built by
+  hand, reads as none excluded.
+- `joist_show` ends with the same count, "9 of 15 tables on [default]", and
+  tells an empty database ("No tables found") from one whose every table is
+  excluded ("Every table on database [default] is excluded by config").
 - The dashboard paints before Mermaid has loaded. The diagram library, about
   1 MB, used to block the page from rendering until it had downloaded and run,
   which on a slow connection meant seconds of blank screen. It now loads

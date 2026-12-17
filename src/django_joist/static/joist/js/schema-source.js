@@ -26,6 +26,11 @@
  */
 export const EMBEDDED_PAYLOAD_SELECTOR = 'script#joist-payload[type="application/json"]';
 
+function excludedCount(excluded) {
+  const count = isPlainObject(excluded) ? excluded.count : undefined;
+  return Number.isInteger(count) && count > 0 ? count : 0;
+}
+
 /**
  * The API envelope as the dashboard's state slice.
  *
@@ -48,6 +53,9 @@ export function readPayload(payload) {
     generatedAt: envelope.generated_at ?? null,
     diff: envelope.diff ?? null,
     doctor: envelope.doctor ?? null,
+    // How many tables the exclusions removed. A payload from an older Joist,
+    // or one a host built by hand, has no count: read as none excluded.
+    excludedCount: excludedCount(envelope.excluded),
     // Strictly true, never merely truthy: both flags report that something is
     // broken, so a stray "false" string in a hand-built payload must not tell
     // someone their cache store is down.

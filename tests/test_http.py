@@ -137,6 +137,24 @@ def test_schema_api_shape_and_exclusions(client, enabled, settings_overrides):
     assert "diff" in payload and payload["diff"] is None  # no baseline yet
     assert payload.get("doctor") is None  # dashboard off in this fixture
     assert "cache_unavailable" not in payload
+    # How many the exclusions removed: a count, not a list of names.
+    assert payload["excluded"] == {"count": 1}
+
+
+def test_schema_api_counts_the_excluded_tables_per_alias(client, enabled, settings_overrides):
+    from django_joist.cache import schema_cache
+
+    known = len(schema_cache().get("default")["tables"])
+    settings_overrides("excluded_tables", [])
+    payload = json.loads(client.get(reverse("joist:api_schema")).content)
+    assert payload["excluded"] == {"count": 0}
+    assert len(payload["tables"]) == known
+
+    settings_overrides("excluded_tables", ["testapp_tag", "testapp_book", "not_a_table"])
+    payload = json.loads(client.get(reverse("joist:api_schema")).content)
+    # A configured name that matches no table removes nothing, so it is not counted.
+    assert payload["excluded"] == {"count": 2}
+    assert len(payload["tables"]) + payload["excluded"]["count"] == known
 
 
 @pytest.mark.django_db(databases=["default", "secondary"])

@@ -205,7 +205,9 @@ text = (
 
 For a custom page, `payload()` returns exactly what the dashboard's JSON
 endpoint serves - the exclusion-filtered tables plus the `diff`, the `doctor`
-report and the unavailability flags - without an HTTP request to your own site:
+report, `excluded` (`{"count": n}`, how many tables the exclusions removed,
+never which) and the unavailability flags - without an HTTP request to your
+own site:
 
 ```python
 from django_joist import payload

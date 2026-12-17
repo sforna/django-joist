@@ -11,6 +11,7 @@ import { buildExportUrl } from './export-request.js';
 import { hasDiff, changeList, tableStatuses } from './diff-view.js';
 import { hasDoctor, doctorSummary, worstSeverity, tableBadges, findingGroups, columnMarkers } from './doctor-view.js';
 import { createFocusCombobox, isFocusShortcut } from './focus-combobox.js';
+import { tableCountLabel } from './table-count.js';
 import { labelFaceGate } from './label-face-gate.js';
 import { serverExportsAvailable, pngAvailability } from './export-menu.js';
 import { readPayload, inlinePayload } from './schema-source.js';
@@ -34,6 +35,7 @@ const urlView = parseQuery(window.location.search);
 
 const state = {
   tables: [],
+  excludedCount: 0, // tables excluded_tables removed, from the payload
   fallback: false,
   generatedAt: null,
   connection: (urlView.connection && config.connections.includes(urlView.connection))
@@ -1173,6 +1175,7 @@ async function render() {
   const subset = currentSubset();
   syncUrl();
   renderBanners();
+  updateFooter(); // the drawn count follows the filter and the focus
 
   if (subset.length === 0) {
     el.canvas.replaceChildren();
@@ -1234,8 +1237,12 @@ function timeAgo(iso) {
 }
 
 function updateFooter() {
-  const n = state.tables.length;
-  if (el.statTables) el.statTables.textContent = `${n} ${n === 1 ? 'table' : 'tables'}`;
+  // The excluded tables are not in `state.tables` at all, so they widen the
+  // total only when nothing else is narrowing the view: a filtered diagram reads
+  // "1 of 4", not "1 of 6". Two numbers, never three.
+  const scoped = Boolean(state.search || state.focusRoot);
+  const known = state.tables.length + (scoped ? 0 : state.excludedCount);
+  if (el.statTables) el.statTables.textContent = tableCountLabel(currentSubset().length, known);
   if (el.statConn) el.statConn.textContent = state.connection ?? '';
   if (el.statFallback) el.statFallback.toggleAttribute('hidden', !state.fallback);
   if (el.statUpdated) el.statUpdated.textContent = state.generatedAt ? `updated ${timeAgo(state.generatedAt)}` : '';
