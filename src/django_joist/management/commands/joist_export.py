@@ -81,11 +81,6 @@ class Command(JoistCommand):
 
         alias = options["database"] or None
         cache = schema_cache()
-        if alias is not None and alias not in cache.managed_aliases():
-            raise CommandError(
-                f"Connection [{alias}] is not managed by Joist. Add it under JOIST['connections'].",
-                returncode=2,
-            )
 
         # The command is a thin CLI wrapper over the shared export pipeline.
         builder = (
@@ -107,7 +102,7 @@ class Command(JoistCommand):
         try:
             builder.to_array()
         except ValueError as exc:
-            # No tables matched / focus root missing (the alias is pre-validated).
+            # Unmanaged alias / no tables matched / focus root missing.
             raise CommandError(str(exc), returncode=2) from exc
         except Exception as exc:  # a dead database is a runtime error here
             raise CommandError(f"Could not load the schema: {exc}", returncode=2) from exc

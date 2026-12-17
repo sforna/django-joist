@@ -6,6 +6,28 @@
 
 const BASE = (type) => String(type).trim().toLowerCase().match(/^[a-z0-9_]+/)?.[0] ?? '';
 
+// Native base type -> Django field family. Anything not listed (enum and set
+// included: their value list is shown in its own popover) keeps its keyword.
+const FAMILIES = new Map(
+  Object.entries({
+    'big integer field': ['bigint', 'int8'],
+    'small integer field': ['smallint', 'int2'],
+    'integer field': ['mediumint', 'int', 'integer', 'int4'],
+    'char field': ['char', 'varchar', 'nvarchar', 'character', 'string'],
+    'text field': ['text', 'tinytext', 'mediumtext', 'longtext'],
+    'decimal field': ['decimal', 'numeric'],
+    // "double precision" reaches here as "double": BASE stops at the space.
+    'float field': ['float', 'float4', 'double', 'real', 'float8'],
+    'datetime field': ['timestamp', 'timestamptz', 'datetime'],
+    'date field': ['date'],
+    'time field': ['time'],
+    'boolean field': ['bool', 'boolean'],
+    'json field': ['json', 'jsonb'],
+    'uuid field': ['uuid'],
+    'binary field': ['binary', 'varbinary', 'blob', 'tinyblob', 'mediumblob', 'longblob', 'bytea'],
+  }).flatMap(([label, bases]) => bases.map((base) => [base, label])),
+);
+
 /**
  * @param {string} nativeType e.g. "bigint unsigned", "varchar(255)", "tinyint(1)"
  * @returns {string} e.g. "big integer field", "char field", "boolean field"
@@ -19,83 +41,5 @@ export function toShortLabel(nativeType) {
     return /\(\s*1\s*\)/.test(raw) ? 'boolean field' : 'small integer field';
   }
 
-  switch (base) {
-    case 'bigint':
-    case 'int8':
-      return 'big integer field';
-
-    case 'smallint':
-    case 'int2':
-      return 'small integer field';
-
-    case 'mediumint':
-    case 'int':
-    case 'integer':
-    case 'int4':
-      return 'integer field';
-
-    case 'char':
-    case 'varchar':
-    case 'nvarchar':
-    case 'character':
-    case 'string':
-      return 'char field';
-
-    case 'text':
-    case 'tinytext':
-    case 'mediumtext':
-    case 'longtext':
-      return 'text field';
-
-    case 'decimal':
-    case 'numeric':
-      return 'decimal field';
-
-    case 'float':
-    case 'float4':
-    case 'double':
-    case 'double precision':
-    case 'real':
-    case 'float8':
-      return 'float field';
-
-    case 'timestamp':
-    case 'timestamptz':
-    case 'datetime':
-      return 'datetime field';
-
-    case 'date':
-      return 'date field';
-
-    case 'time':
-      return 'time field';
-
-    case 'bool':
-    case 'boolean':
-      return 'boolean field';
-
-    case 'json':
-    case 'jsonb':
-      return 'json field';
-
-    case 'uuid':
-      return 'uuid field';
-
-    case 'binary':
-    case 'varbinary':
-    case 'blob':
-    case 'tinyblob':
-    case 'mediumblob':
-    case 'longblob':
-    case 'bytea':
-      return 'binary field';
-
-    // enum/set stay the keyword: the value list is shown in its own popover.
-    case 'enum':
-    case 'set':
-      return base;
-
-    default:
-      return base;
-  }
+  return FAMILIES.get(base) ?? base;
 }

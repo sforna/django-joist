@@ -103,11 +103,9 @@ def replay_migrations_on_sqlite(requested_alias: str, builder) -> dict[str, Any]
             "tables": [],
         }
     finally:
-        try:
+        with contextlib.suppress(Exception):  # cleanup only
             connections[fallback_alias].close()
             del connections[fallback_alias]
-        except Exception:  # noqa: BLE001 - cleanup only
-            pass
         if previous is not None:
             databases[fallback_alias] = previous
         else:

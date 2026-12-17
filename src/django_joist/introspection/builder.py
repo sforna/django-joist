@@ -153,21 +153,7 @@ class SnapshotBuilder:
             if info.get("check") and not info.get("unique") and not info.get("index"):
                 continue
             if info.get("foreign_key"):
-                refs = info["foreign_key"]
-                ref_table, ref_cols = self._normalize_fk_ref(refs)
-                actions = fk_actions.get((name, key)) or {}
-                if not actions and cols:
-                    actions = fk_actions.get((name, cols[0])) or {}
-                foreign_keys.append(
-                    ForeignKey(
-                        name=key,
-                        columns=cols,
-                        references_table=ref_table or "",
-                        references_columns=ref_cols,
-                        on_update=self._normalize_action(actions.get("on_update")),
-                        on_delete=self._normalize_action(actions.get("on_delete")),
-                    )
-                )
+                foreign_keys.append(self._foreign_key(name, key, cols, info["foreign_key"], fk_actions))
                 # MySQL: InnoDB indexes a foreign key under the constraint's
                 # own name, and get_constraints reports both in one entry. It
                 # is a real index (Django skips making its own there), so it
@@ -192,6 +178,22 @@ class SnapshotBuilder:
             indexes=indexes,
             foreign_keys=foreign_keys,
             comment=tbl_comments.get(name) or None,
+        )
+
+    def _foreign_key(self, table: str, key: str, cols: tuple, refs, fk_actions: dict) -> ForeignKey:
+        ref_table, ref_cols = self._normalize_fk_ref(refs)
+        # Keyed by constraint name, except on SQLite, which names nothing and
+        # keys by the first local column (see native_fk_actions).
+        actions = fk_actions.get((table, key)) or {}
+        if not actions and cols:
+            actions = fk_actions.get((table, cols[0])) or {}
+        return ForeignKey(
+            name=key,
+            columns=cols,
+            references_table=ref_table or "",
+            references_columns=ref_cols,
+            on_update=self._normalize_action(actions.get("on_update")),
+            on_delete=self._normalize_action(actions.get("on_delete")),
         )
 
     @staticmethod
