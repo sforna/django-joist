@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- One table or column name Mermaid rejects no longer blanks the whole diagram.
+  A column starting with a digit (`429_error_date`), a column called `pk`, `fk`
+  or `uk`, a `$`, a space or a quote in a name, or a table called `style`, `one`
+  or `to` made Mermaid reject the whole definition, so the dashboard showed
+  "Diagram failed to render", and `joist_export --format=mermaid` (and the MCP
+  `get_schema` tool) wrote a definition no renderer accepts. Such names are now
+  rewritten for Mermaid only. The dashboard still shows every real name. In the
+  Mermaid export a rewritten table keeps its real name as its label, and a
+  rewritten column keeps it in the column's comment. Only names Mermaid would
+  reject are touched, so a schema that rendered before exports byte for byte as
+  it did, and a committed `--check` file does not move.
 - The DBML export opens in dbdiagram.io whatever the table and column names
   are. Every name was written bare, so a name with a space, a `$`, a `%`, or
   an accented or non-Latin letter made the file invalid DBML, and the MCP
