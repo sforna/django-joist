@@ -76,10 +76,25 @@ jobs:
       - run: python -m pip install build twine
       - run: python -m build
       - run: python -m twine check dist/*
+      # The tag's section of CHANGELOG.md becomes the GitHub release notes.
+      # Read here, before anything is published, so a tag whose version has
+      # no section fails before PyPI rather than after it.
+      - name: Extract the release notes from CHANGELOG.md
+        run: >-
+          python -c "import os, re;
+          version = os.environ['GITHUB_REF_NAME'].removeprefix('v');
+          text = open('CHANGELOG.md', encoding='utf-8').read();
+          match = re.search(r'^## \\[' + re.escape(version) + r'\\][^\\n]*\\n(.*?)(?=^## \\[|^\\[)', text, re.S | re.M);
+          assert match and match.group(1).strip(), f'CHANGELOG.md has no section for {version}';
+          open('release-notes.md', 'w', encoding='utf-8').write(match.group(1).strip() + '\\n')"
       - uses: actions/upload-artifact@v7
         with:
           name: python-package-distributions
           path: dist/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: release-notes.md
 
   publish:
     needs: [test, coverage, build]
@@ -93,3 +108,27 @@ jobs:
           name: python-package-distributions
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+
+  # After PyPI, so a GitHub release never announces a version pip cannot
+  # install. It carries the CHANGELOG section and the same wheel and sdist.
+  github-release:
+    needs: [publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: python-package-distributions
+          path: dist/
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+      - run: >-
+          gh release create "$GITHUB_REF_NAME" dist/*
+          --repo "$GITHUB_REPOSITORY"
+          --verify-tag
+          --title "$GITHUB_REF_NAME"
+          --notes-file release-notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
