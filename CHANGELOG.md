@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The vendored Mermaid moves from 11.17.2 to 12.4.1 - the verbatim
+  `dist/mermaid.min.js` of that npm release, as before. Mermaid 12 records
+  every table and column name exactly as 11.17 did, so the generated
+  definitions do not change. A `JOIST["diagram"]["mermaid_url"]` pointing at a
+  CDN copy of 11.17 keeps working.
 - The dashboard footer says how much of the schema is on screen. It reads
   "9 of 15 tables" when `excluded_tables` removed some, and it follows the
   filter and the focus, so a filtered diagram reads "2 of 9 tables" instead of
