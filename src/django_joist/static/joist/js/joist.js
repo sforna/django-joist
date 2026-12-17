@@ -10,7 +10,7 @@ import { buildQuery, parseQuery } from './url-state.js';
 import { buildExportUrl } from './export-request.js';
 import { hasDiff, changeList, tableStatuses } from './diff-view.js';
 import { hasDoctor, doctorSummary, worstSeverity, tableBadges, findingGroups, columnMarkers } from './doctor-view.js';
-import { createFocusCombobox } from './focus-combobox.js';
+import { createFocusCombobox, isFocusShortcut } from './focus-combobox.js';
 import { labelFaceGate } from './label-face-gate.js';
 import { serverExportsAvailable, pngAvailability } from './export-menu.js';
 import { readPayload, inlinePayload } from './schema-source.js';
@@ -1435,6 +1435,21 @@ function wireEvents() {
       restoreFocusTo = trigger;
       el.popover.querySelector('button')?.focus();
     }
+  });
+
+  // Cmd-K / Ctrl-K jumps to the Focus picker from anywhere on the page, the
+  // Filter field included. At 1024px and below the picker is folded behind ⋯
+  // and cannot take focus while hidden, so the panel opens first. Focusing the
+  // input opens its list, as a click does; from inside the picker, where no
+  // focus event fires, after Escape closed the list, the click reopens it.
+  document.addEventListener('keydown', (e) => {
+    if (!el.focus || !isFocusShortcut(e)) return;
+    e.preventDefault();
+    if (el.focus.offsetParent === null && el.more && !el.more.classList.contains('is-open')) openMore();
+    const inside = document.activeElement === el.focus;
+    el.focus.focus();
+    if (inside) el.focus.click();
+    el.focus.select();
   });
 
   // Escape closes the open popover from anywhere, including from inside it.

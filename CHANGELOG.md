@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Cmd-K (Ctrl-K on Windows and Linux) jumps to the Focus picker from anywhere
+  on the dashboard, the Filter field included, with its list of tables open
+  and ready to type into. At 1024px and below, where the picker is folded
+  behind the ⋯ button, the shortcut opens that panel first. A host page that
+  embeds the dashboard and handles Ctrl-K itself keeps it. The shortcut is
+  announced to screen readers through `aria-keyshortcuts`; if your project
+  overrides the `joist/index.html` template, copy the attribute onto
+  `#joist-focus` to get it. The shortcut itself works either way.
 - Three new schema doctor rules. The first two run under the `recommended`
   preset, so a `joist_doctor` run in CI can report findings it did not report
   before, and `--fail-on=error` turns the build red on `JOIST-INT-008`.

@@ -120,3 +120,70 @@ test('switching connection loads the other database', async ({ page }) => {
   await expect(page.locator('#joist-stat-conn')).toContainText('secondary');
   await expect(nodes(page)).toHaveCount(15);
 });
+
+// Cmd-K / Ctrl-K jump to the Focus picker. The key matrix is unit-tested in
+// tests/js/focus-shortcut.test.js; this proves the wiring on the real page.
+test.describe('Cmd-K and Ctrl-K jump to the Focus picker', () => {
+  const picker = (page) => page.locator('#joist-focus');
+  const list = (page) => page.locator('#joist-focus-list');
+
+  for (const shortcut of ['Meta+K', 'Control+K']) {
+    test(`${shortcut} focuses the picker and opens its list`, async ({ page }) => {
+      await expect(picker(page)).not.toBeFocused();
+      await page.keyboard.press(shortcut);
+      await expect(picker(page)).toBeFocused();
+      await expect(list(page)).toBeVisible();
+    });
+  }
+
+  test('works from inside the Filter field, and leaves the filter alone', async ({ page }) => {
+    await page.fill('#joist-search', 'testapp_book');
+    await page.keyboard.press('Control+K');
+    await expect(picker(page)).toBeFocused();
+    await expect(page.locator('#joist-search')).toHaveValue('testapp_book');
+  });
+
+  test('reopens the list from inside the picker after Escape closed it', async ({ page }) => {
+    await page.keyboard.press('Control+K');
+    await expect(list(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(list(page)).toBeHidden();
+    await page.keyboard.press('Control+K');
+    await expect(picker(page)).toBeFocused();
+    await expect(list(page)).toBeVisible();
+  });
+
+  test('selects a committed name so typing replaces it', async ({ page }) => {
+    await focusOn(page, 'testapp_book');
+    await page.evaluate(() => document.activeElement?.blur());
+    await expect(picker(page)).not.toBeFocused();
+    await page.keyboard.press('Control+K');
+    await page.keyboard.type('testapp_bookt');
+    await expect(picker(page)).toHaveValue('testapp_bookt');
+  });
+
+  test('advertises the shortcut to assistive technology', async ({ page }) => {
+    await expect(picker(page)).toHaveAttribute('aria-keyshortcuts', 'Meta+K Control+K');
+  });
+
+  test('opens the ⋯ panel first when the toolbar is compact', async ({ page }) => {
+    // At 1024px and below the picker folds behind ⋯ and is display:none, so it
+    // cannot take focus until the panel is open. The shipped stylesheet folds it.
+    await page.setViewportSize({ width: 900, height: 800 });
+    await expect(picker(page)).toBeHidden();
+
+    await page.keyboard.press('Control+K');
+
+    await expect(page.locator('#joist-more-btn')).toHaveAttribute('aria-expanded', 'true');
+    await expect(picker(page)).toBeVisible();
+    await expect(picker(page)).toBeFocused();
+    await expect(list(page)).toBeVisible();
+  });
+
+  test('a bare K typed in the Filter field stays in the filter', async ({ page }) => {
+    await page.locator('#joist-search').focus();
+    await page.keyboard.type('k');
+    await expect(page.locator('#joist-search')).toBeFocused();
+    await expect(page.locator('#joist-search')).toHaveValue('k');
+  });
+});

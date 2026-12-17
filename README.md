@@ -25,7 +25,8 @@ foreign keys; row data is never queried or exposed in this mode.
 - Live ER diagram of your database, rendered with Mermaid — self-hosted, no
   CDN, no build step.
 - Focus mode: a table and its foreign-key neighbours, with a searchable
-  picker that stays usable on schemas with hundreds of tables.
+  picker that stays usable on schemas with hundreds of tables. Cmd-K (Ctrl-K
+  on Windows and Linux) jumps to it from anywhere on the dashboard.
 - Filter by table name; toggle native DB types against Django-style labels.
 - Map-style pan and zoom, auto-fit with a legible floor, plus a Fit button.
 - Exports: PNG/SVG from the browser; DBML, JSON, CSV, Markdown data
