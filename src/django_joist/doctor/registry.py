@@ -12,11 +12,13 @@ from collections.abc import Iterable
 from .enums import Confidence
 from .rules import (
     BooleanAsString,
+    DuplicateForeignKey,
     DuplicateIndex,
     ForeignKeyPointsAtWrongTable,
     ForeignKeyTypeMismatch,
     ForeignKeyWithoutIndex,
     IndexDuplicatingPrimaryKey,
+    InvalidReferencedKey,
     LikelyMissingForeignKey,
     MissingPrimaryKey,
     MissingUniqueConstraint,
@@ -25,6 +27,7 @@ from .rules import (
     PolymorphicWithoutIndex,
     RedundantPrefixIndex,
     UnindexedSoftDelete,
+    UuidAsVarchar,
 )
 from .rules.base import Rule
 
@@ -40,7 +43,9 @@ class RuleRegistry:
             MissingPrimaryKey(),
             LikelyMissingForeignKey(),
             ForeignKeyTypeMismatch(),
+            DuplicateForeignKey(),
             PivotWithoutUniqueKey(),
+            InvalidReferencedKey(),
             PolymorphicWithoutIndex(),
             ForeignKeyPointsAtWrongTable(),
             ForeignKeyWithoutIndex(),
@@ -51,6 +56,7 @@ class RuleRegistry:
             MissingUniqueConstraint(),
             MoneyAsFloat(),
             BooleanAsString(),
+            UuidAsVarchar(),
         )
 
     def all(self) -> list[Rule]:

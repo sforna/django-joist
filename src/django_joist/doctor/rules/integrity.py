@@ -442,5 +442,172 @@ class ForeignKeyPointsAtWrongTable(Rule):
         return None
 
 
+
+def _unnamed_constraints(snapshot: dict) -> bool:
+    """Whether the snapshot's constraint names are positional stand-ins.
+
+    SQLite names no foreign key; get_constraints() calls them ``fk_0``,
+    ``fk_1`` by position. A replay is SQLite whatever the live backend."""
+    return bool(snapshot.get("fallback")) or snapshot.get("driver") == "sqlite"
+
+
+class DuplicateForeignKey(Rule):
+    """JOIST-INT-004: the same foreign key declared more than once, usually two
+    migrations that each add the same key in raw SQL, or a copy-paste. Every
+    write checks the constraint twice and schema diffs get confusing.
+    Compared as the set of column pairs and the referenced table, so composite
+    keys are covered and the order they were listed in does not matter. Each
+    extra copy is reported under its own constraint name; the first one is
+    kept. Where the database names no constraint (SQLite), the copies cannot
+    be told apart, so the key is reported once, under its columns.
+
+    Django note: Django never declares a ForeignKey twice itself, so on a
+    Django-made schema this finds raw-SQL or legacy constraints."""
+
+    code = "JOIST-INT-004"
+    category = Category.INTEGRITY
+    confidence = Confidence.HIGH
+    default_severity = Severity.WARNING
+    title = "Duplicate foreign key"
+
+    def check(self, snapshot: dict, connection: str) -> Iterable[Finding]:
+        unnamed = _unnamed_constraints(snapshot)
+        for table in snapshot.get("tables", []):
+            seen: dict[tuple, str] = {}
+            reported: set[tuple] = set()
+            for fk in table.get("foreign_keys", []):
+                key = self._key(fk)
+                name = "" if unnamed else str(fk.get("name") or "")
+                if key not in seen:
+                    seen[key] = name
+                    continue
+                named = bool(name) and bool(seen[key])
+                if not named and key in reported:
+                    continue
+                reported.add(key)
+                columns = ", ".join(fk.get("columns") or [])
+                target = fk.get("references_table")
+                yield Finding(
+                    code=self.code,
+                    severity=self.default_severity,
+                    connection=connection,
+                    table=table["name"],
+                    column=name if named else columns,
+                    message=(
+                        f'Foreign key "{name}" duplicates "{seen[key]}"; both constrain ({columns}) to "{target}".'
+                        if named
+                        else f'The foreign key on ({columns}) to "{target}" is declared more than once.'
+                    ),
+                    hint=(
+                        "The same constraint declared twice is checked twice on every write "
+                        "and makes schema diffs harder to read. Drop one."
+                    ),
+                )
+
+    @staticmethod
+    def _key(fk: dict) -> tuple:
+        references = fk.get("references_columns") or []
+        pairs = sorted(
+            (column, references[i] if i < len(references) else "") for i, column in enumerate(fk.get("columns") or [])
+        )
+        return (fk.get("references_table"), tuple(pairs))
+
+
+class InvalidReferencedKey(Rule):
+    """JOIST-INT-008: a foreign key whose referenced columns are neither the
+    primary key nor the key of a unique index. MySQL up to 8.3, MariaDB and
+    SQLite accept this, so one child row can match several parent rows and the
+    relationship is not the one-to-many it looks like. Compared as a set, so a
+    unique index on (b, a) covers a key on (a, b), and on the full index key,
+    so a unique expression index never counts for the plain column. Runs on
+    every backend: where the database rejects the DDL it simply finds nothing.
+    Skipped when the referenced table is not in the snapshot.
+
+    Django note: a ForeignKey with ``to_field`` must point at a unique field
+    (system check fields.E311), so this finds raw-SQL, legacy or unmanaged
+    constraints."""
+
+    code = "JOIST-INT-008"
+    category = Category.INTEGRITY
+    confidence = Confidence.HIGH
+    default_severity = Severity.ERROR
+    title = "Foreign key references a key that is not unique"
+
+    def check(self, snapshot: dict, connection: str) -> Iterable[Finding]:
+        by_name = {t["name"]: t for t in snapshot.get("tables", [])}
+        unnamed = _unnamed_constraints(snapshot)
+        sqlite = snapshot.get("driver") == "sqlite" or bool(snapshot.get("fallback"))
+
+        for table in by_name.values():
+            for fk in table.get("foreign_keys", []):
+                referenced = by_name.get(fk.get("references_table") or "")
+                references = list(fk.get("references_columns") or [])
+                if referenced is None or self._is_unique_key(referenced, references):
+                    continue
+                columns = list(fk.get("columns") or [])
+                target = f"{fk['references_table']}.{', '.join(references)}"
+                label = str(fk.get("name") or "") if not unnamed and fk.get("name") else ", ".join(columns)
+                single = len(columns) == 1
+                yield Finding(
+                    code=self.code,
+                    severity=self.default_severity,
+                    connection=connection,
+                    table=table["name"],
+                    column=columns[0] if single else label,
+                    message=(
+                        f'Foreign key "{table["name"]}.{columns[0]}" references "{target}", '
+                        "which is not a primary key or unique."
+                        if single
+                        else f'Foreign key on ({label}) in "{table["name"]}" references "{target}", '
+                        "which is not a primary key or unique together."
+                    ),
+                    hint=self._hint(referenced, references, sqlite),
+                )
+
+    def _hint(self, referenced: dict, columns: list[str], sqlite: bool) -> str:
+        # Three cases, because the effect differs: a key wider than a unique key
+        # still matches one parent, and SQLite fails the write instead of
+        # letting a row match several parents.
+        inner = self._unique_key_within(referenced, columns)
+        if inner is not None:
+            key = ", ".join(inner)
+            return (
+                f"The referenced columns contain the unique key ({key}), but a foreign key should "
+                "reference exactly a primary key or a unique key. PostgreSQL and MySQL 8.4 refuse "
+                f"such a key, and SQLite fails writes to the child table. Reference ({key}) alone, "
+                "or add a unique constraint on exactly these columns."
+            )
+        if sqlite:
+            return (
+                "SQLite accepts this key, then fails every write to the child table with "
+                '"foreign key mismatch" while foreign keys are enforced. Add a unique constraint '
+                "on the referenced columns, or reference the primary key."
+            )
+        return (
+            "A foreign key should reference a primary key or a unique key. Otherwise one row "
+            "can match several parent rows, and the relationship is not the one-to-many it "
+            "appears to be. In Django, make the target field unique=True, or point the "
+            "ForeignKey at the primary key."
+        )
+
+    @classmethod
+    def _is_unique_key(cls, table: dict, columns: list[str]) -> bool:
+        return any(key and _same_set(key, columns) for key in cls._unique_keys(table))
+
+    @classmethod
+    def _unique_key_within(cls, table: dict, columns: list[str]) -> list[str] | None:
+        """A primary or unique key made only of some of the given columns."""
+        for key in cls._unique_keys(table):
+            if key and set(key) <= set(columns):
+                return key
+        return None
+
+    @staticmethod
+    def _unique_keys(table: dict) -> list[list[str]]:
+        """The primary key, then every unique index key."""
+        keys = [list(table.get("primary_key") or [])]
+        keys += [index_key(index) for index in table.get("indexes", []) if index.get("unique")]
+        return keys
+
 def _same_set(a: list[str], b: list[str]) -> bool:
     return sorted(a) == sorted(b)

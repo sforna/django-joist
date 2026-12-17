@@ -78,11 +78,21 @@ def test_registry_recommended_skips_heuristics():
     assert "JOIST-INT-001" in codes  # high
     assert "JOIST-TYP-001" not in codes  # heuristic
     assert "JOIST-INT-002" not in codes
+    # The 1.16.0 rules of the reference: the two integrity ones run by
+    # default, the type heuristic only on strict.
+    assert {"JOIST-INT-004", "JOIST-INT-008"} <= codes
+    assert "JOIST-TYP-009" not in codes
 
 
 def test_registry_strict_and_none():
     strict = RuleRegistry.default().resolve("strict")
-    assert len(strict) == 14
+    assert len(strict) == 17
+    # Integrity, index, type, each in code order.
+    assert [r.code.removeprefix("JOIST-") for r in strict] == [
+        *("INT-001", "INT-002", "INT-003", "INT-004", "INT-007", "INT-008", "INT-009", "INT-010"),
+        *("IDX-001", "IDX-002", "IDX-003", "IDX-004", "IDX-005", "IDX-006"),
+        *("TYP-001", "TYP-002", "TYP-009"),
+    ]
     assert RuleRegistry.default().resolve("none") == []
 
 
@@ -98,7 +108,7 @@ def test_registry_enable_heuristic_disable_high():
 
 def test_registry_category_filters():
     rules = RuleRegistry.default().resolve("strict", only=["type"])
-    assert {r.code for r in rules} == {"JOIST-TYP-001", "JOIST-TYP-002"}
+    assert {r.code for r in rules} == {"JOIST-TYP-001", "JOIST-TYP-002", "JOIST-TYP-009"}
     rules = RuleRegistry.default().resolve("strict", skip=["type", "index"])
     assert all(r.category is Category.INTEGRITY for r in rules)
 

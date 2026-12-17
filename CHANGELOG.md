@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Three new schema doctor rules. The first two run under the `recommended`
+  preset, so a `joist_doctor` run in CI can report findings it did not report
+  before, and `--fail-on=error` turns the build red on `JOIST-INT-008`.
+  - `JOIST-INT-004` (warning): the same foreign key declared more than once on
+    a table. Composite keys are compared as a set of column pairs, so listing
+    the columns in another order is still a duplicate.
+  - `JOIST-INT-008` (error): a foreign key that references columns which are
+    not exactly the primary key or the key of a unique index. MySQL up to 8.3,
+    MariaDB and SQLite accept this; on MySQL and MariaDB one child row can then
+    match several parent rows, and SQLite fails writes to the child table with
+    "foreign key mismatch". A unique index on an expression, such as
+    `Lower("email")`, does not make the plain column unique. Django refuses such
+    a `to_field` itself, so this finds raw-SQL, legacy or unmanaged keys.
+  - `JOIST-TYP-009` (warning, heuristic, `strict` preset only): a `uuid` or
+    `ulid` column, or a `*_uuid` / `*_ulid` foreign key column, stored as a
+    varchar wider than the identifier (36 characters for a UUID, 26 for a
+    ULID). The hint points at `models.UUIDField`. SQLite is checked too.
+
 ### Fixed
 
 - An index with an expression is no longer shown as a plain index on its

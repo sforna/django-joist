@@ -39,8 +39,8 @@ foreign keys; row data is never queried or exposed in this mode.
 - Schema diff: what changed since the last migration, in the dashboard's
   Changes panel and via `manage.py joist_diff`.
 - Schema doctor: `manage.py joist_doctor` reviews the structure for problems
-  (missing primary keys, unindexed foreign keys, duplicate indexes, risky
-  types) — deterministic, structure-only, safe in CI, with `--fail-on` exit
+  (missing primary keys, unindexed, duplicate or invalid foreign keys,
+  duplicate indexes, risky types) — deterministic, structure-only, safe in CI, with `--fail-on` exit
   codes; the same findings power the dashboard's Health panel.
 - Multiple databases: list aliases under `JOIST["connections"]` and switch
   diagrams from the toolbar, each scoped to its own database.

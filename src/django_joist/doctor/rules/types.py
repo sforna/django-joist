@@ -1,9 +1,10 @@
 """Type rules (JOIST-TYP-*): columns whose storage type contradicts their
-name. Both are name-based heuristics and stay quiet on the recommended
+name. All are name-based heuristics and stay quiet on the recommended
 preset; types are the native full strings the snapshot carries."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 
 from ..enums import Category, Confidence, Severity
@@ -97,3 +98,82 @@ class BooleanAsString(Rule):
                         "two values."
                     ),
                 )
+
+
+class UuidAsVarchar(Rule):
+    """JOIST-TYP-009: a column named ``uuid`` or ``ulid``, or a ``*_uuid`` /
+    ``*_ulid`` column that is part of a foreign key, stored as a varchar wider
+    than the identifier: more than 36 characters for a UUID, or 26 for a ULID.
+    A plain ``*_uuid`` column is left alone: it usually holds somebody else's
+    identifier, which is not a UUID and is wide on purpose, while a foreign
+    key column holds this schema's own. Heuristic: the extra width costs index
+    space on exactly the columns most likely to be indexed.
+
+    Django note: ``models.UUIDField`` is the native uuid type on PostgreSQL and
+    MariaDB 10.7+, and char(32) elsewhere, so a Django-made UUID never trips
+    this; a ``CharField`` holding one does. Unlike the reference, SQLite is
+    checked too: Joist reads its declared type, ``varchar(255)`` included.
+    """
+
+    code = "JOIST-TYP-009"
+    category = Category.TYPE
+    confidence = Confidence.HEURISTIC
+    default_severity = Severity.WARNING
+    title = "UUID or ULID column stored as a wider varchar"
+
+    #: identifier -> its fixed length
+    LENGTHS = {"uuid": 36, "ulid": 26}
+    #: backend -> how a varchar reads back, before the length
+    VARCHAR = {"postgresql": "character varying", "mysql": "varchar", "mariadb": "varchar", "sqlite": "varchar"}
+
+    def check(self, snapshot: dict, connection: str) -> Iterable[Finding]:
+        # A replay's types are SQLite's declared ones, whatever the live backend.
+        driver = "sqlite" if snapshot.get("fallback") else str(snapshot.get("driver") or "")
+        varchar = self.VARCHAR.get(driver)
+        if varchar is None:
+            return
+        pattern = re.compile(re.escape(varchar) + r"\((\d+)\)")
+        live = str(snapshot.get("driver") or "")
+
+        for table in snapshot.get("tables", []):
+            fk_columns = {c.lower() for fk in table.get("foreign_keys", []) for c in fk.get("columns") or []}
+            for column in table.get("columns", []):
+                kind = self._kind(column.get("name", ""), fk_columns)
+                match = pattern.fullmatch(str(column.get("type", "")).lower())
+                if kind is None or match is None or int(match.group(1)) <= self.LENGTHS[kind]:
+                    continue
+                label = kind.upper()
+                yield Finding(
+                    code=self.code,
+                    severity=self.default_severity,
+                    connection=connection,
+                    table=table["name"],
+                    column=column["name"],
+                    message=(
+                        f'Column "{table["name"]}.{column["name"]}" reads as a {label} '
+                        f"but is stored as {column['type']}."
+                    ),
+                    hint=(
+                        f"A {label} has a fixed length of {self.LENGTHS[kind]}, and the extra width "
+                        "costs index space on a column that is usually indexed. "
+                        f"Use {self._target(kind, live)}. Ignore this if the column holds something else."
+                    ),
+                )
+
+    @classmethod
+    def _kind(cls, name: str, fk_columns: set[str]) -> str | None:
+        lowered = name.lower()
+        for kind in cls.LENGTHS:
+            if lowered == kind or (lowered.endswith(f"_{kind}") and lowered in fk_columns):
+                return kind
+        return None
+
+    @staticmethod
+    def _target(kind: str, driver: str) -> str:
+        if kind == "ulid":
+            return "CharField(max_length=26), which is char(26) or varchar(26)"
+        if driver == "postgresql":
+            return "models.UUIDField, the native uuid type"
+        if driver in ("mysql", "mariadb"):
+            return "models.UUIDField (char(32), or the native uuid type on MariaDB 10.7 and later), or char(36)"
+        return "models.UUIDField, or CharField(max_length=36)"
