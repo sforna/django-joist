@@ -186,8 +186,9 @@ jobs:
 
   # The client-side logic (selection, pan/zoom maths, diagram definition, the
   # render models) and the stylesheet invariants the port promises: contrast,
-  # focus visibility, label casing. Node's built-in runner, so there is nothing
-  # to install and no build step to keep working.
+  # focus visibility, label casing. Node's built-in runner, with no build step;
+  # the dev dependencies are installed because the Mermaid naming tests parse
+  # with the real `mermaid` package as their oracle.
   js:
     runs-on: ubuntu-latest
     name: JavaScript
@@ -196,6 +197,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
+      - run: npm ci
       - run: npm test
 
   # The browser lane: the real app served by Django, driven by Chromium (and by
