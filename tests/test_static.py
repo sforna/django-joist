@@ -59,7 +59,7 @@ def test_vendored_mermaid_is_the_pinned_version():
 
     bundle = (STATIC / "vendor" / "mermaid.min.js").read_text(encoding="utf-8", errors="replace")
     assert f'version:"{pinned.group(1)}"' in bundle
-    # The shell loads this with a plain <script src>, so the bundle has to keep
+    # The shell loads this with a classic <script defer src>, so the bundle has to keep
     # the IIFE flavour that assigns the global. An ESM-only build would leave
     # the page with no `mermaid` at all - a blank diagram, no error.
     assert 'globalThis["mermaid"]' in bundle

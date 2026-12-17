@@ -3,6 +3,7 @@ schema endpoint's server-side invariants, the theme sheet, and the asset
 allow-list."""
 
 import json
+import re
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -318,6 +319,26 @@ def test_export_route_bad_input_404(client, enabled):
     assert client.get(reverse("joist:export", args=["dbml"]), {"connection": "nope"}).status_code == 404
     assert client.get(reverse("joist:export", args=["dbml"]), {"focus": "ghost"}).status_code == 404
     assert client.get(reverse("joist:export", args=["dbml"]), {"only": "testapp_tag_and_nope"}).status_code == 404
+
+
+def _script_tags(body):
+    return re.findall(r"<script\b[^>]*>", body)
+
+
+@pytest.mark.parametrize("mermaid_url", [None, "https://cdn.example.test/mermaid.min.js"])
+def test_mermaid_loads_deferred_before_the_dashboard_module(client, enabled, settings_overrides, mermaid_url):
+    # A blocking <script> in <head> held first paint until ~1 MB of Mermaid had
+    # downloaded and run. Deferred, the page paints at once; deferred and module
+    # scripts run in document order, so Mermaid still runs before joist.js reads
+    # window.mermaid. A CDN mermaid_url takes the same tag.
+    settings_overrides("diagram.mermaid_url", mermaid_url)
+    body = client.get(reverse("joist:index")).content.decode()
+    tags = [t for t in _script_tags(body) if " src=" in t]
+    assert len(tags) == 2
+    mermaid, entry = tags
+    assert "mermaid" in mermaid and (mermaid_url is None or mermaid_url in mermaid)
+    assert re.search(r"\bdefer\b", mermaid) and 'type="module"' not in mermaid
+    assert 'type="module"' in entry and "joist.js" in entry
 
 
 # -- embedded dashboard (a host page serving the payload in the document) ------

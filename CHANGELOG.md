@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The dashboard paints before Mermaid has loaded. The diagram library, about
+  1 MB, used to block the page from rendering until it had downloaded and run,
+  which on a slow connection meant seconds of blank screen. It now loads
+  deferred, so the toolbar and page appear straight away and the diagram
+  follows. This applies to the self-hosted copy and to a
+  `JOIST["diagram"]["mermaid_url"]` CDN alike. If your project overrides the
+  `joist/index.html` template, add `defer` to its Mermaid `<script>` to get
+  this; the dashboard works either way.
+
 ### Added
 
 - Cmd-K (Ctrl-K on Windows and Linux) jumps to the Focus picker from anywhere

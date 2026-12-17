@@ -19,8 +19,8 @@
         <link rel="stylesheet" href="{% url 'joist:theme' %}">
     {% endif %}
 
-    {# Mermaid as a global (UMD). Self-hosted from the package by default (no CDN); JOIST["diagram"]["mermaid_url"] opts into a CDN. #}
-    <script src="{{ mermaid_url }}"></script>
+    {# Mermaid as a global (UMD). Self-hosted from the package by default (no CDN); JOIST["diagram"]["mermaid_url"] opts into a CDN. Deferred so its ~1 MB does not hold up first paint: its only reader is joist.js, a module, and deferred and module scripts run in document order, so the global is set before joist.js reads it. #}
+    <script defer src="{{ mermaid_url }}"></script>
 </head>
 <body>
     <div
