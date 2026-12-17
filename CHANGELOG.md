@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The DBML export writes a string default as one DBML string on SQLite and
+  PostgreSQL. Those databases report it as an SQL literal (`'draft'`, or
+  `'draft'::character varying` on PostgreSQL), and the export quoted it
+  again, so it came out as `'\'draft\''`. It now unwraps the literal, drops
+  the PostgreSQL cast and writes `'draft'`. MySQL, which reports the bare
+  value, was not affected. The other formats still show the default as the
+  database reports it. A committed `joist_export --format=dbml --check` file
+  with such defaults will report drift once.
+
 ## [0.4.0] - 2026-11-09
 
 ### Added

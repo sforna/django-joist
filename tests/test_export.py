@@ -131,6 +131,41 @@ def test_dbml_exact_output():
     )
 
 
+def test_dbml_string_default_reported_as_sql_literal():
+    # SQLite, PostgreSQL and MariaDB report a string default as an SQL literal,
+    # quotes doubled inside and, on PostgreSQL, a cast after it. DBML wants the
+    # value itself as a DBML string, not the literal quoted a second time.
+    t = table(
+        "t",
+        [
+            col("id", "bigint"),
+            col("status", "varchar(20)", default="'draft'"),
+            col("quote", "varchar(20)", default="'it''s'"),
+            col("pg", "varchar(20)", default="'draft'::character varying"),
+            col("word", "varchar(20)", default="'NULL'"),
+            col("day", "date", default="'2026-01-01'::date"),
+            col("empty", "varchar(20)", default="''"),
+            col("bare", "varchar(20)", default="draft"),
+        ],
+    )
+    out = SchemaExporter().generate("dbml", [t])
+    assert "  status varchar(20) [not null, default: 'draft']\n" in out
+    assert "  quote varchar(20) [not null, default: 'it\\'s']\n" in out
+    assert "  pg varchar(20) [not null, default: 'draft']\n" in out
+    assert "  word varchar(20) [not null, default: 'NULL']\n" in out
+    assert "  day date [not null, default: '2026-01-01']\n" in out
+    assert "  empty varchar(20) [not null, default: '']\n" in out
+    # MySQL reports the bare value, which was already right.
+    assert "  bare varchar(20) [not null, default: 'draft']\n" in out
+
+
+def test_dbml_sql_literal_default_only_touches_dbml():
+    t = table("t", [col("id", "bigint"), col("pg", "varchar(20)", default="'draft'::character varying")])
+    # The other formats keep the default exactly as the database reports it.
+    assert "'draft'::character varying" in SchemaExporter().generate("markdown", [copy.deepcopy(t)])
+    assert "'draft'::character varying" in SchemaExporter().generate("json", [copy.deepcopy(t)])
+
+
 def test_dbml_notes_render_as_project_block():
     out = SchemaExporter().generate("dbml", [copy.deepcopy(AUTHOR)], ["UTC everywhere."])
     assert out.startswith("Project joist {\n  Note: '''\n    UTC everywhere.\n  '''\n}\n\n")

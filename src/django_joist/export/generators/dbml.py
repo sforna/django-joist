@@ -14,6 +14,9 @@ from typing import Any
 _NUMBER = re.compile(r"^-?\d+(\.\d+)?$")
 _KEYWORD = re.compile(r"^(true|false|null)$", re.IGNORECASE)
 _SQL_EXPR = re.compile(r"^current_timestamp", re.IGNORECASE)
+# A string default as SQLite, PostgreSQL and MariaDB report it: an SQL literal,
+# quotes doubled inside, on PostgreSQL followed by a cast ('draft'::character varying).
+_SQL_LITERAL = re.compile(r"'((?:[^']|'')*)'(?:::[a-z_][\w .\"\[\]]*)?", re.IGNORECASE | re.DOTALL)
 _NEEDS_QUOTES = re.compile(r"[\s,\"']")
 
 
@@ -94,6 +97,11 @@ class DbmlGenerator:
     @staticmethod
     def _default_token(value: Any) -> str:
         s = str(value)
+        literal = _SQL_LITERAL.fullmatch(s)
+        if literal:
+            # Unwrap the literal and drop the cast, so the value is quoted once.
+            s = literal.group(1).replace("''", "'")
+            return "'" + s.replace("'", "\\'") + "'"
         if _NUMBER.match(s):
             return s  # bare number
         if _KEYWORD.match(s):
