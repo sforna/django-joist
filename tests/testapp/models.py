@@ -7,6 +7,8 @@ impossible via Django models; raw SQL in a migration covers that later)."""
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.db import models
+from django.db.models import F
+from django.db.models.functions import Lower
 
 
 class Author(models.Model):
@@ -70,3 +72,28 @@ class LegacyRow(models.Model):
 
     is_active = models.CharField(max_length=6, default="true")
     deleted_at = models.DateTimeField(null=True, blank=True)
+
+
+class Member(models.Model):
+    """Indexes with expression key parts, which Django's own introspection
+    reports by their column parts only: an index on (tenant_id, lower(email))
+    would read as an index on tenant_id. Every backend the suite runs on
+    supports these (MySQL from 8.0.13)."""
+
+    tenant_id = models.BigIntegerField()
+    code = models.CharField(max_length=20)
+    email = models.CharField(max_length=255)
+
+    class Meta:
+        indexes = [
+            # A column, then an expression.
+            models.Index(F("tenant_id"), Lower("email"), name="member_tenant_email_idx"),
+            # An expression alone, with a sort order the snapshot leaves out.
+            models.Index(Lower("code").desc(), name="member_code_lower_idx"),
+            # A plain column index, which must keep its old shape.
+            models.Index(fields=["code"], name="member_code_idx"),
+        ]
+        constraints = [
+            # Unique, with the expression first.
+            models.UniqueConstraint(Lower("email"), F("tenant_id"), name="member_email_tenant_uniq"),
+        ]

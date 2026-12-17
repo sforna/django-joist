@@ -60,7 +60,7 @@ class MarkdownGenerator:
         if indexes:
             rendered = "; ".join(
                 ((idx.get("name") or "") + " (").strip()
-                + ", ".join(idx["columns"])
+                + ", ".join(self._index_key(idx))
                 + ")"
                 + (" UNIQUE" if idx.get("unique") else "")
                 for idx in indexes
@@ -104,6 +104,16 @@ class MarkdownGenerator:
             )
             if badge
         )
+
+    @staticmethod
+    def _index_key(index: dict[str, Any]) -> list[str]:
+        """An index's key parts: its columns, or for an index with an
+        expression every part in order, the expression as the database
+        printed it."""
+        parts = index.get("parts") or []
+        if not parts:
+            return list(index.get("columns") or [])
+        return [str(p["column"]) if p.get("column") is not None else str(p.get("expression")) for p in parts]
 
     @staticmethod
     def _cell(value: Any) -> str:

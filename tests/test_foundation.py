@@ -47,7 +47,10 @@ def test_snapshot_wire_shape(snapshot):
             assert isinstance(col["nullable"], bool)
         assert isinstance(table["primary_key"], list)
         for idx in table["indexes"]:
-            assert set(idx) == {"name", "columns", "unique"}
+            # `parts` only on an index with an expression key part.
+            assert set(idx) in ({"name", "columns", "unique"}, {"name", "columns", "parts", "unique"})
+            for part in idx.get("parts", []):
+                assert set(part) in ({"column"}, {"expression"})
         for fk in table["foreign_keys"]:
             assert set(fk) == {
                 "name",

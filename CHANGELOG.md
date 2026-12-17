@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An index with an expression is no longer shown as a plain index on its
+  columns, or left out. Django's introspection drops the expression part, so an
+  index on `(tenant_id, Lower("email"))` appeared everywhere as an index on
+  `tenant_id`: in every export, the MCP tools and the schema diff. A unique one
+  claimed `tenant_id` was unique, and the doctor could report a duplicate or
+  redundant index that did not exist, or take a pivot pair as covered when it
+  was not. An index on an expression alone was missing altogether. Joist now
+  reads the key parts from each database's catalogue (PostgreSQL, MySQL 8.0.13
+  and later, SQLite; MariaDB has no expression indexes), and an index with an
+  expression carries them in a new `parts` field, in key order, each
+  expression exactly as the database prints it. `columns` keeps only real
+  column names, and a plain column index is serialized exactly as before, so a
+  committed `joist_export --check` file only moves where the schema has
+  expression indexes. A diff baseline saved before this release reports each
+  such index as changed, or added, once.
 - One table or column name Mermaid rejects no longer blanks the whole diagram.
   A column starting with a digit (`429_error_date`), a column called `pk`, `fk`
   or `uk`, a `$`, a space or a quote in a name, or a table called `style`, `one`

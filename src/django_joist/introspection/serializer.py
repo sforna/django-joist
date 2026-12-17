@@ -45,11 +45,15 @@ class SchemaSerializer:
         return out
 
     def index(self, index: Index) -> dict[str, Any]:
-        return {
-            "name": index.name,
-            "columns": list(index.columns),
-            "unique": index.unique,
-        }
+        out: dict[str, Any] = {"name": index.name, "columns": list(index.columns)}
+        # Only an index with an expression has parts, so every other index
+        # serializes exactly as it did before they existed.
+        if index.parts:
+            out["parts"] = [
+                {"column": p.column} if p.column is not None else {"expression": p.expression} for p in index.parts
+            ]
+        out["unique"] = index.unique
+        return out
 
     def foreign_key(self, fk: ForeignKey) -> dict[str, Any]:
         return {

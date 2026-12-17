@@ -66,7 +66,9 @@ class LlmGenerator:
         return [
             idx["columns"][0]
             for idx in (table.get("indexes") or [])
-            if idx.get("unique") and len(idx["columns"]) == 1
+            # A unique index with an expression part makes no column unique on
+            # its own, even when its only column part is a single column.
+            if idx.get("unique") and len(idx["columns"]) == 1 and not idx.get("parts")
         ]
 
     @staticmethod

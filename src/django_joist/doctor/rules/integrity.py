@@ -12,6 +12,7 @@ from collections.abc import Iterable
 
 from ..enums import Category, Confidence, Severity
 from ..finding import Finding
+from ..index_key import index_key
 from .base import Rule, pluralize, table_columns
 from .base import column_type as _column_type
 
@@ -287,7 +288,7 @@ class PivotWithoutUniqueKey(Rule):
         for index in table.get("indexes", []):
             if not index.get("unique"):
                 continue
-            columns = index.get("columns") or []
+            columns = index_key(index)
             if _same_set(columns, pair):
                 return True
             # A unique index over part of the pair already makes the whole
@@ -348,10 +349,7 @@ class PolymorphicWithoutIndex(Rule):
 
     @staticmethod
     def _has_leading_index(table: dict) -> bool:
-        for index in table.get("indexes", []):
-            if (index.get("columns") or [])[:2] == ["content_type_id", "object_id"]:
-                return True
-        return False
+        return any(index_key(index)[:2] == ["content_type_id", "object_id"] for index in table.get("indexes", []))
 
 
 class ForeignKeyPointsAtWrongTable(Rule):

@@ -129,6 +129,11 @@ _EVERY_LANE = {
     ("warning", "JOIST-IDX-005", "testapp_legacyrow", "deleted_at"),
     ("warning", "JOIST-TYP-002", "testapp_legacyrow", "is_active"),
     ("warning", "JOIST-IDX-006", "testapp_tag", "slug"),
+    # As upstream: a unique index on lower(email) is not a unique constraint
+    # on the email column. What must NOT appear for testapp_member is a
+    # duplicate between its two indexes led by tenant_id, which read as
+    # identical before their expression parts were in the snapshot.
+    ("warning", "JOIST-IDX-006", "testapp_member", "email"),
 }
 _SQLITE_AND_POSTGRES = {
     # The raw-DDL key has no index at all.

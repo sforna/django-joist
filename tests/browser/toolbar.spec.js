@@ -118,5 +118,5 @@ test('switching connection loads the other database', async ({ page }) => {
 
   await expect(page.locator('#joist-canvas svg')).toContainText('joist_secondary_only');
   await expect(page.locator('#joist-stat-conn')).toContainText('secondary');
-  await expect(nodes(page)).toHaveCount(14);
+  await expect(nodes(page)).toHaveCount(15);
 });

@@ -23,7 +23,13 @@ from typing import Any
 from django.db import connections
 
 from .data import Column, ForeignKey, Index, Table
-from .native import native_column_comments, native_column_types, native_fk_actions, native_table_comments
+from .native import (
+    native_column_comments,
+    native_column_types,
+    native_fk_actions,
+    native_index_parts,
+    native_table_comments,
+)
 from .serializer import SchemaSerializer
 
 logger = logging.getLogger("joist")
@@ -104,9 +110,12 @@ class SnapshotBuilder:
         col_comments = native_column_comments(connection, names)
         tbl_comments = native_table_comments(connection, names)
         fk_actions = native_fk_actions(connection, names)
+        index_parts = native_index_parts(connection, names)
 
         return [
-            self._table(name, descriptions[name], constraints[name], types, col_comments, tbl_comments, fk_actions)
+            self._table(
+                name, descriptions[name], constraints[name], types, col_comments, tbl_comments, fk_actions, index_parts
+            )
             for name in names
         ]
 
@@ -119,6 +128,7 @@ class SnapshotBuilder:
         col_comments: dict,
         tbl_comments: dict,
         fk_actions: dict,
+        index_parts: dict | None = None,
     ) -> Table:
         columns = [
             Column(
@@ -166,8 +176,14 @@ class SnapshotBuilder:
                     continue
             is_index = bool(info.get("index"))
             is_unique = bool(info.get("unique"))
-            if (is_index or is_unique) and cols:
-                indexes.append(Index(name=key, columns=cols, unique=is_unique))
+            # An index with an expression carries its key parts; its columns
+            # are then the column parts in key order, which get_constraints()
+            # does not always give.
+            parts = (index_parts or {}).get((name, key), ())
+            if parts:
+                cols = tuple(p.column for p in parts if p.column is not None)
+            if (is_index or is_unique) and (cols or parts):
+                indexes.append(Index(name=key, columns=cols, unique=is_unique, parts=parts))
 
         return Table(
             name=name,

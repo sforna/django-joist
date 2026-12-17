@@ -19,10 +19,28 @@ class Column:
 
 
 @dataclass(frozen=True)
+class IndexPart:
+    """One key part of an index that contains an expression: a column name, or
+    the expression text exactly as the database prints it back
+    (``lower((email)::text)`` on PostgreSQL, ``lower(`email`)`` on MySQL,
+    ``LOWER("email")`` on SQLite). Exactly one of the two is set."""
+
+    column: str | None = None
+    expression: str | None = None
+
+
+@dataclass(frozen=True)
 class Index:
+    """A non-primary index. ``columns`` holds column names only. An index with
+    an expression key part also carries ``parts``, every key part in order,
+    because the column list alone cannot tell an index on
+    ``(tenant_id, lower(email))`` from one on ``tenant_id``. A plain column
+    index has no parts."""
+
     name: str
     columns: tuple[str, ...]
     unique: bool
+    parts: tuple[IndexPart, ...] = ()
 
 
 @dataclass(frozen=True)

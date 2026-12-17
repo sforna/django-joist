@@ -7,6 +7,7 @@ from collections.abc import Iterable
 
 from ..enums import Category, Confidence, Severity
 from ..finding import Finding
+from ..index_key import describe_key, index_key
 from .base import Rule
 
 
@@ -79,7 +80,7 @@ class ForeignKeyWithoutIndex(Rule):
         if (table.get("primary_key") or [])[:count] == columns:
             return True
         return any(
-            (index.get("columns") or [])[:count] == columns
+            index_key(index)[:count] == columns
             for index in table.get("indexes", [])
         )
 
@@ -98,9 +99,9 @@ class DuplicateIndex(Rule):
         for table in snapshot.get("tables", []):
             seen: dict[tuple[bool, str], str] = {}
             for index in table.get("indexes", []):
-                key = (_is_pattern_ops(index), ",".join(index.get("columns") or []))
+                key = (_is_pattern_ops(index), ",".join(index_key(index)))
                 if key in seen:
-                    columns = ", ".join(index.get("columns") or [])
+                    columns = describe_key(index)
                     yield Finding(
                         code=self.code,
                         severity=self.default_severity,
@@ -137,12 +138,12 @@ class RedundantPrefixIndex(Rule):
             for index in indexes:
                 if index.get("unique"):
                     continue
-                columns = index.get("columns") or []
+                columns = index_key(index)
                 covered = self._covering_index(indexes, index, columns)
                 if covered is None:
                     continue
-                shorter = ", ".join(columns)
-                longer = ", ".join(covered.get("columns") or [])
+                shorter = describe_key(index)
+                longer = describe_key(covered)
                 yield Finding(
                     code=self.code,
                     severity=self.default_severity,
@@ -167,7 +168,7 @@ class RedundantPrefixIndex(Rule):
                 continue
             if _is_pattern_ops(other) != _is_pattern_ops(index):
                 continue
-            other_columns = other.get("columns") or []
+            other_columns = index_key(other)
             if len(other_columns) > count and other_columns[:count] == columns:
                 return other
         return None
@@ -191,7 +192,7 @@ class IndexDuplicatingPrimaryKey(Rule):
             for index in table.get("indexes", []):
                 if _is_pattern_ops(index):
                     continue
-                if (index.get("columns") or []) != primary_key:
+                if index_key(index) != primary_key:
                     continue
                 columns = ", ".join(primary_key)
                 yield Finding(
@@ -248,7 +249,7 @@ class UnindexedSoftDelete(Rule):
                     continue
                 if not column.get("nullable"):
                     continue
-                if any(name in (idx.get("columns") or []) for idx in table.get("indexes", [])):
+                if any(name in index_key(idx) for idx in table.get("indexes", [])):
                     continue
                 yield Finding(
                     code=self.code,

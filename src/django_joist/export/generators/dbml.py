@@ -50,8 +50,11 @@ class DbmlGenerator:
         if len(pk) > 1:
             idx.append(f"    {self._column_list(pk)} [pk]")
         for index in table.get("indexes") or []:
-            cols = self._column_list(index["columns"])
-            idx.append(f"    {cols}" + (" [unique]" if index.get("unique") else ""))
+            key = self._index_key(index)
+            # An index with no key at all has nothing DBML can write.
+            if key is None:
+                continue
+            idx.append(f"    {key}" + (" [unique]" if index.get("unique") else ""))
         if idx:
             lines += ["", "  indexes {", *idx, "  }"]
 
@@ -93,6 +96,24 @@ class DbmlGenerator:
         """One name, or several in parentheses, as indexes and Ref lines write it."""
         names = [cls._name(c) for c in columns]
         return f"({', '.join(names)})" if len(names) > 1 else names[0]
+
+    @classmethod
+    def _index_key(cls, index: dict[str, Any]) -> str | None:
+        """An index key as the indexes block writes it: its columns, or for an
+        index with an expression every key part in order, each expression in
+        backticks. A DBML expression cannot hold a backtick, so the identifier
+        quotes MySQL prints inside one are dropped."""
+        parts = index.get("parts") or []
+        if not parts:
+            columns = index.get("columns") or []
+            return cls._column_list(columns) if columns else None
+        tokens = [
+            cls._name(str(p["column"]))
+            if p.get("column") is not None
+            else "`" + str(p.get("expression")).replace("`", "") + "`"
+            for p in parts
+        ]
+        return f"({', '.join(tokens)})" if len(tokens) > 1 else tokens[0]
 
     @staticmethod
     def _note_token(note: str) -> str:

@@ -15,6 +15,9 @@ never touched: this is the package's core promise.
 from __future__ import annotations
 
 import logging
+import re
+
+from .data import IndexPart
 
 logger = logging.getLogger("joist")
 
@@ -72,6 +75,37 @@ def native_fk_actions(connection, table_names: list[str]) -> dict[tuple[str, str
     except Exception as exc:  # noqa: BLE001
         logger.debug("joist: native fk actions unavailable: %s", exc)
     return {}
+
+
+def native_index_parts(connection, table_names: list[str]) -> dict[tuple[str, str], tuple[IndexPart, ...]]:
+    """(table, index-name) -> every key part in order, for indexes with an expression.
+
+    Django's get_constraints() reports an expression key part as a bare
+    ``None`` (or leaves it out, or puts it in the wrong place), so an index on
+    ``(tenant_id, lower(email))`` cannot be told from one on ``tenant_id``.
+    This reads the key parts from each vendor's catalogue instead. Sort order
+    and operator classes are left out, as they are for column parts. Plain
+    column indexes are not listed.
+    """
+    try:
+        if connection.vendor == "postgresql":
+            return _pg_index_parts(connection, table_names)
+        if connection.vendor in ("mysql", "mariadb"):
+            return _mysql_index_parts(connection, table_names)
+        if connection.vendor == "sqlite":
+            return _sqlite_index_parts(connection, table_names)
+    except Exception as exc:  # noqa: BLE001 - enrichment only, never fatal
+        logger.debug("joist: index key parts unavailable for %s: %s", connection.alias, exc)
+    return {}
+
+
+def _grouped_parts(rows) -> dict[tuple[str, str], tuple[IndexPart, ...]]:
+    """(table, index, column, expression) rows, one per key part, in key order."""
+    out: dict[tuple[str, str], list[IndexPart]] = {}
+    for table, index, column, expression in rows:
+        part = IndexPart(column=column) if column is not None else IndexPart(expression=str(expression))
+        out.setdefault((table, index), []).append(part)
+    return {key: tuple(parts) for key, parts in out.items()}
 
 
 # -- SQLite: PRAGMA is exact and cheap; declared type is the native type -----
@@ -245,3 +279,144 @@ def _mysql_fk_actions(connection, table_names) -> dict[tuple[str, str], dict[str
             for name, table, UPDATE, DELETE in cur.fetchall()
         }
     return out
+
+
+# -- index key parts -----------------------------------------------------------
+def _pg_index_parts(connection, table_names) -> dict[tuple[str, str], tuple[IndexPart, ...]]:
+    # A key part with attnum 0 is an expression, and the per-column form of
+    # pg_get_indexdef prints just that part. INCLUDE columns sit past
+    # indnkeyatts and are not key parts. Only tables on the search path, as
+    # get_table_list() reads them.
+    with connection.cursor() as cur:
+        cur.execute(
+            f"""
+            SELECT tc.relname, ic.relname, a.attname,
+                   pg_get_indexdef(i.indexrelid, k.ord::int, true)
+            FROM pg_catalog.pg_index i
+            JOIN pg_catalog.pg_class tc ON tc.oid = i.indrelid
+            JOIN pg_catalog.pg_class ic ON ic.oid = i.indexrelid
+            CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY AS k(num, ord)
+            LEFT JOIN pg_catalog.pg_attribute a
+                   ON a.attrelid = i.indrelid AND a.attnum = k.num AND k.num > 0
+            WHERE tc.relname IN ({_in(connection, table_names)})
+              AND pg_catalog.pg_table_is_visible(tc.oid)
+              AND 0 = ANY(i.indkey::int2[]) AND k.ord <= i.indnkeyatts
+            ORDER BY tc.relname, ic.relname, k.ord
+            """,
+            table_names,
+        )
+        return _grouped_parts(cur.fetchall())
+
+
+def _mysql_index_parts(connection, table_names) -> dict[tuple[str, str], tuple[IndexPart, ...]]:
+    # MariaDB has no functional key parts, and MySQL before 8.0.13 has no
+    # EXPRESSION column to read them from.
+    if getattr(connection, "mysql_is_mariadb", False):
+        return {}
+    schema = _mysql_schema(connection)
+    with connection.cursor() as cur:
+        cur.execute(
+            "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = 'information_schema' "
+            "AND TABLE_NAME = 'STATISTICS' AND COLUMN_NAME = 'EXPRESSION'"
+        )
+        if not cur.fetchone()[0]:
+            return {}
+        cur.execute(
+            f"""
+            SELECT s.TABLE_NAME, s.INDEX_NAME, s.COLUMN_NAME, s.EXPRESSION
+            FROM information_schema.STATISTICS s
+            WHERE s.TABLE_SCHEMA = %s AND s.TABLE_NAME IN ({_in(connection, table_names)})
+              AND EXISTS (
+                SELECT 1 FROM information_schema.STATISTICS e
+                WHERE e.TABLE_SCHEMA = s.TABLE_SCHEMA AND e.TABLE_NAME = s.TABLE_NAME
+                  AND e.INDEX_NAME = s.INDEX_NAME AND e.EXPRESSION IS NOT NULL
+              )
+            ORDER BY s.TABLE_NAME, s.INDEX_NAME, s.SEQ_IN_INDEX
+            """,
+            [schema, *table_names],
+        )
+        return _grouped_parts(cur.fetchall())
+
+
+def _sqlite_index_parts(connection, table_names) -> dict[tuple[str, str], tuple[IndexPart, ...]]:
+    # SQLite keeps no expression text in its catalogue, only the CREATE INDEX
+    # statement, so the key list is read from that. pragma_index_xinfo says
+    # which key parts are expressions (cid -2) and names the columns.
+    out: dict[tuple[str, str], tuple[IndexPart, ...]] = {}
+    with connection.cursor() as cur:
+        cur.execute(
+            f"SELECT tbl_name, name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL "
+            f"AND tbl_name IN ({_in(connection, table_names)})",
+            table_names,
+        )
+        for table, index, sql in cur.fetchall():
+            cur.execute("SELECT cid, name FROM pragma_index_xinfo(%s) WHERE key = 1 ORDER BY seqno", [index])
+            keys = cur.fetchall()
+            if not any(cid == -2 for cid, _ in keys):
+                continue
+            written = _sqlite_key_list(sql)
+            # A statement this cannot split is left to get_constraints() alone.
+            if len(written) != len(keys):
+                continue
+            out[(table, index)] = tuple(
+                IndexPart(expression=text) if cid == -2 else IndexPart(column=name)
+                for (cid, name), text in zip(keys, written, strict=True)
+            )
+    return out
+
+
+_SQLITE_ON = re.compile(r"\bON\s+(?:\"(?:[^\"]|\"\")*\"|`[^`]*`|\[[^\]]*\]|[^\s(]+)\s*\(", re.IGNORECASE)
+_SQLITE_ORDER = re.compile(r"\s+(?:COLLATE\s+\S+\s*)?(?:ASC|DESC)?\s*$", re.IGNORECASE)
+_SQLITE_COLLATE = re.compile(r"\s+COLLATE\s+\S+$", re.IGNORECASE)
+
+
+def _sqlite_key_list(sql: str) -> list[str]:
+    """The key parts of a CREATE INDEX statement as written, split on the
+    top-level commas of its column list, with sort order, collation and
+    redundant wrapping parentheses removed."""
+    match = _SQLITE_ON.search(sql)
+    if not match:
+        return []
+    parts: list[str] = []
+    current = ""
+    depth = 0
+    quote: str | None = None
+    for char in sql[match.end() :]:
+        if quote is not None:
+            current += char
+            if char == quote:
+                quote = None
+            continue
+        if char in "'\"`[":
+            quote = "]" if char == "[" else char
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            if depth == 0:
+                parts.append(current)
+                break
+            depth -= 1
+        elif char == "," and depth == 0:
+            parts.append(current)
+            current = ""
+            continue
+        current += char
+    return [_bare_key_part(part) for part in parts]
+
+
+def _bare_key_part(part: str) -> str:
+    part = _SQLITE_ORDER.sub("", " " + part.strip()).strip()
+    part = _SQLITE_COLLATE.sub("", part).strip()
+    while part.startswith("(") and part.endswith(")") and _wraps_whole(part):
+        part = part[1:-1].strip()
+    return part
+
+
+def _wraps_whole(part: str) -> bool:
+    """Whether the opening parenthesis closes only at the very end."""
+    depth = 0
+    for i, char in enumerate(part):
+        depth += 1 if char == "(" else -1 if char == ")" else 0
+        if depth == 0:
+            return i == len(part) - 1
+    return False

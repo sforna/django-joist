@@ -45,7 +45,7 @@ class SchemaDiffer:
             baseline.get("columns", []), current.get("columns", []), ["type", "nullable", "default"]
         )
         idx_added, idx_removed, idx_changed = self._diff_keyed(
-            baseline.get("indexes", []), current.get("indexes", []), ["columns", "unique"]
+            baseline.get("indexes", []), current.get("indexes", []), ["columns", "parts", "unique"]
         )
         fk_added, fk_removed, fk_changed = self._diff_keyed(
             baseline.get("foreign_keys", []),
