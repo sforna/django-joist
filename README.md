@@ -390,7 +390,7 @@ uv run coverage report
 ```
 
 CI enforces at least 95% Python line coverage for the shipped package on
-Python 3.14 and Django 6.1. The same check gates a release tag.
+Python 3.15 and Django 6.1. The same check gates a release tag.
 
 Static checks are part of the same extra and run in CI - `mypy` on the shipped
 package against `django-stubs`, and `ruff` for lint (it is not used as a
@@ -405,8 +405,8 @@ uv run pre-commit install
 Supported versions are declared once, in `pyproject.toml`, and the CI matrix is
 derived from them rather than the other way round: `requires-python` gives the
 Python floor (3.10), the `Framework :: Django :: *` classifiers give the Django
-list, and every combination of the two that Django itself supports runs — all
-five Pythons on 5.2, only 3.12+ on 6.0 and 6.1. Because `Django>=5.2` carries no
+list, and every combination of the two that Django itself supports runs — 3.10
+to 3.14 on 5.2, 3.12 to 3.14 on 6.0, 3.12 to 3.15 on 6.1. Because `Django>=5.2` carries no
 ceiling, the newest Django release is additionally tested in its own job, so a
 new Django is caught here instead of by users — a version added to the metadata
 belongs in `.github/workflows/tests.yml` (and in `release.yml`, which repeats

@@ -22,12 +22,12 @@ jobs:
   # tools' own support lives, not where the package's floor is.
   lint:
     runs-on: ubuntu-latest
-    name: mypy + ruff - Python 3.14
+    name: mypy + ruff - Python 3.15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: "3.15"
       - run: pip install -e ".[dev]"
       - run: mypy
       - run: ruff check .
@@ -40,13 +40,14 @@ jobs:
       # entries are `requires-python` (the 3.10 floor) plus every release the
       # classifiers claim through the newest, the Django entries are exactly the
       # `Framework :: Django :: *` classifiers, and every combination of the two
-      # that Django itself supports is here - eleven jobs, after the excludes
-      # below drop the four Django does not support (5.2 took Python 3.14 in
-      # 5.2.8, so it spans the whole range; 6.0 and 6.1 take 3.12+). A version
+      # that Django itself supports is here - twelve jobs, after the excludes
+      # below drop the six Django does not support (5.2 took Python 3.14 in
+      # 5.2.8 and stops there; 6.0 takes 3.12-3.14; 6.1 takes 3.12+, 3.15 from
+      # 6.1.3). A version
       # added to pyproject.toml belongs in this list in the same commit, and in
       # release.yml, which repeats the matrix to gate a tag.
       matrix:
-        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
         django: ["~=5.2.0", "~=6.0.0", "~=6.1.0"]
         exclude:
           # Django 6.0 and 6.1 require Python 3.12+, so only 5.2 reaches the
@@ -59,6 +60,11 @@ jobs:
             django: "~=6.0.0"
           - python: "3.11"
             django: "~=6.1.0"
+          # Python 3.15 is supported by Django 6.1 only (from 6.1.3).
+          - python: "3.15"
+            django: "~=5.2.0"
+          - python: "3.15"
+            django: "~=6.0.0"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -70,12 +76,12 @@ jobs:
 
   coverage:
     runs-on: ubuntu-latest
-    name: Coverage - Python 3.14 - Django 6.1
+    name: Coverage - Python 3.15 - Django 6.1
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: "3.15"
       - run: pip install "Django~=6.1.0" pytest pytest-django coverage
       - run: pip install -e .
       - run: python -m coverage run -m pytest -q
@@ -93,12 +99,12 @@ jobs:
   # for the next Django rather than a promise about it.
   test-django-latest:
     runs-on: ubuntu-latest
-    name: Django latest - Python 3.14
+    name: Django latest - Python 3.15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: "3.15"
       - run: pip install --upgrade Django pytest pytest-django
       - run: pip install -e .
       - run: python -c "import django; print('resolved:', django.get_version())"
@@ -147,7 +153,7 @@ jobs:
 
   test-mysql:
     runs-on: ubuntu-latest
-    name: MySQL - Python 3.14 - Django 6.1
+    name: MySQL - Python 3.15 - Django 6.1
     services:
       mysql:
         image: mysql:8.4
@@ -165,7 +171,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: "3.15"
       # PyMySQL rather than mysqlclient: same protocol, no C build, so this lane
       # needs no system packages. tests/settings.py registers it as MySQLdb.
       - run: pip install "Django~=6.1.0" pytest pytest-django "pymysql[rsa]"

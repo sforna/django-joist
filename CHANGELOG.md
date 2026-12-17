@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Python 3.15 is supported and tested, with Django 6.1 (6.1.3 or later), the
+  only Django release that supports it so far.
 - `manage.py joist_check`, an alias for `joist_doctor`, with the same options,
   output and exit codes.
 - Cmd-K (Ctrl-K on Windows and Linux) jumps to the Focus picker from anywhere
