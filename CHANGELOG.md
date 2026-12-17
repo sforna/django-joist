@@ -50,6 +50,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Native controls follow the theme chosen in the dashboard, not the operating
+  system. The page declared `color-scheme: light dark` whatever the toggle
+  said, so on a machine set to dark, a dashboard switched to light kept dark
+  checkboxes, selects and scrollbars in a light toolbar, and the other way
+  round. Light and dark now set their own `color-scheme`; auto still follows
+  the system.
 - The theme and legend buttons look the same in every browser. Their icons
   were text characters no Joist font carries (`▤`, `◐`, `☀`, `☾`), so each
   browser drew them from its own fallback font: in Firefox the half circle was

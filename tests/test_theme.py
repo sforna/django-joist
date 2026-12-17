@@ -19,6 +19,16 @@ def build(**theme_config):
 
 
 # -- output shape ------------------------------------------------------------
+def test_a_full_theme_leaves_color_scheme_to_the_base_stylesheet():
+    # The base sheet forces color-scheme per data-theme, so native controls
+    # follow the chosen theme. This sheet is linked after it: a color-scheme
+    # here would win over those rules and hand the controls back to the OS.
+    every_knob = dict.fromkeys(KNOBS, "#123456")
+    css = build(fonts={"mono": "Mono", "sans": "Sans"}, colors={"light": every_knob, "dark": every_knob})
+    declarations = [line.strip() for line in css.splitlines() if line.strip().startswith("color-scheme")]
+    assert css and declarations == []
+
+
 def test_a_default_install_emits_nothing():
     assert build() == ""
     assert build(fonts={"mono": None, "sans": ""}) == ""
