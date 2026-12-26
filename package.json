@@ -12,7 +12,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
-    "@playwright/test": "^1.66.0",
-    "mermaid": "12.4.1"
+    "@playwright/test": "^1.66.1",
+    "mermaid": "13.0.0"
   }
 }
